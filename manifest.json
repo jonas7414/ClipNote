@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "ClipNote",
+  "description": "在任何網頁選取文字，一鍵存成筆記，之後可以搜尋、分類、回到原文。",
+  "version": "0.1.0",
+  "action": {
+    "default_title": "ClipNote",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "downloads",
+    "activeTab"
+  ]
+}

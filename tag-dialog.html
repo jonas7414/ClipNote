@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ClipNote 標籤</title>
+    <link rel="stylesheet" href="tag-dialog.css">
+  </head>
+  <body>
+    <main class="dialog-shell">
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow">ClipNote</p>
+          <h1>選擇標籤</h1>
+        </div>
+      </header>
+
+      <section class="preview-block">
+        <h2>摘錄</h2>
+        <p id="clip-preview" class="clip-preview"></p>
+      </section>
+
+      <section class="tag-block">
+        <h2>既有標籤</h2>
+        <div id="tag-list" class="tag-list"></div>
+      </section>
+
+      <section class="new-tag-block">
+        <label for="new-tag">新增標籤</label>
+        <div class="inline-field">
+          <input id="new-tag" type="text" maxlength="32" placeholder="例如：技術、研究、工作">
+          <button id="add-tag" type="button">新增</button>
+        </div>
+        <p id="message" class="message" role="status"></p>
+      </section>
+
+      <footer class="actions">
+        <button id="cancel" class="secondary" type="button">取消</button>
+        <button id="skip" class="secondary" type="button">略過</button>
+        <button id="save" class="primary" type="button">儲存</button>
+      </footer>
+    </main>
+
+    <script src="storage.js"></script>
+    <script src="tag-dialog.js"></script>
+  </body>
+</html>
