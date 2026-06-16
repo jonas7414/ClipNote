@@ -7,6 +7,7 @@
     "default_title": "ClipNote",
     "default_popup": "popup.html"
   },
+  "options_page": "options.html",
   "background": {
     "service_worker": "background.js"
   },
@@ -15,5 +16,8 @@
     "storage",
     "downloads",
     "activeTab"
+  ],
+  "host_permissions": [
+    "https://api.notion.com/*"
   ]
 }

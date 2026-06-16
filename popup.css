@@ -33,6 +33,11 @@ input {
   margin-bottom: 14px;
 }
 
+.toolbar {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .eyebrow {
   margin: 0 0 2px;
   color: #526170;

@@ -1,6 +1,9 @@
 importScripts("storage.js");
 
 const MENU_ID = "clipnote-save-selection";
+const NOTION_VERSION = "2025-09-03";
+const MAX_NOTION_TEXT_LENGTH = 2000;
+const MAX_NOTION_RETRY_COUNT = 2;
 
 function createContextMenu() {
   return new Promise((resolve) => {
@@ -36,6 +39,237 @@ function openTagDialog() {
   });
 }
 
+function sendMessageResponse(sendResponse, promise) {
+  promise
+    .then((result) => sendResponse({ ok: true, result }))
+    .catch((error) => sendResponse({
+      ok: false,
+      error: error?.message || "操作失敗。"
+    }));
+  return true;
+}
+
+function assertNotionSettings(settings) {
+  if (!settings.token) {
+    throw new Error("請先到設定頁填寫 Notion token。");
+  }
+
+  if (settings.targetType === "data_source" && !settings.dataSourceId) {
+    throw new Error("請先到設定頁填寫 Notion data source id。");
+  }
+
+  if (settings.targetType === "database" && !settings.databaseId) {
+    throw new Error("請先到設定頁填寫 Notion database id。");
+  }
+
+  if (settings.targetType === "page" && !settings.parentPageId) {
+    throw new Error("請先到設定頁填寫 Notion parent page id。");
+  }
+}
+
+function truncateForNotionText(value) {
+  return String(value || "").slice(0, MAX_NOTION_TEXT_LENGTH);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function fetchNotionWithRetry(url, options, attempt = 0) {
+  const response = await fetch(url, options);
+  if (![429, 503, 504].includes(response.status) || attempt >= MAX_NOTION_RETRY_COUNT) {
+    return response;
+  }
+
+  const retryAfterSeconds = Number(response.headers.get("Retry-After") || "0");
+  const delayMs = retryAfterSeconds > 0
+    ? retryAfterSeconds * 1000
+    : (2 ** attempt) * 1000;
+  await wait(delayMs);
+  return fetchNotionWithRetry(url, options, attempt + 1);
+}
+
+function buildNotionParent(settings) {
+  if (settings.targetType === "data_source") {
+    return {
+      type: "data_source_id",
+      data_source_id: settings.dataSourceId
+    };
+  }
+
+  if (settings.targetType === "database") {
+    return {
+      type: "data_source_id",
+      data_source_id: settings.resolvedDataSourceId
+    };
+  }
+
+  return {
+    type: "page_id",
+    page_id: settings.parentPageId
+  };
+}
+
+function buildNotionProperties(note, settings) {
+  if (["database", "data_source"].includes(settings.targetType)) {
+    return ClipNoteStore.buildNotionDataSourceProperties(note);
+  }
+
+  return {
+    title: {
+      title: [
+        {
+          text: {
+            content: truncateForNotionText(ClipNoteStore.buildNotionPageTitle(note))
+          }
+        }
+      ]
+    }
+  };
+}
+
+async function requestNotion(path, settings, options = {}) {
+  const response = await fetchNotionWithRetry(`https://api.notion.com${path}`, {
+    ...options,
+    headers: {
+      "Authorization": `Bearer ${settings.token}`,
+      "Content-Type": "application/json",
+      "Notion-Version": NOTION_VERSION,
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code = data.code ? `${data.code}: ` : "";
+    throw new Error(`${code}${data.message || `Notion API 失敗 (${response.status})`}`);
+  }
+  return data;
+}
+
+async function resolveNotionSettings(settings) {
+  if (settings.targetType !== "database") {
+    return settings;
+  }
+
+  const database = await requestNotion(`/v1/databases/${settings.databaseId}`, settings);
+  const dataSource = database.data_sources?.[0];
+  const dataSourceId = dataSource?.id || dataSource?.data_source_id;
+  if (!dataSourceId) {
+    throw new Error("找不到這個 database 的 data source，請確認 integration 有權限。");
+  }
+
+  return {
+    ...settings,
+    resolvedDataSourceId: dataSourceId.replace(/-/g, ""),
+    resolvedDataSourceName: dataSource.name || dataSource.title?.[0]?.plain_text || "未命名 data source"
+  };
+}
+
+async function getResolvedDataSource(settings) {
+  const resolvedSettings = await resolveNotionSettings(settings);
+  const dataSourceId = resolvedSettings.targetType === "data_source"
+    ? resolvedSettings.dataSourceId
+    : resolvedSettings.resolvedDataSourceId;
+  return {
+    resolvedSettings,
+    dataSource: await requestNotion(`/v1/data_sources/${dataSourceId}`, resolvedSettings)
+  };
+}
+
+function assertPropertyType(properties, name, type) {
+  const property = properties?.[name];
+  if (!property) {
+    throw new Error(`Notion 表格缺少欄位「${name}」。`);
+  }
+  if (property.type !== type) {
+    throw new Error(`Notion 欄位「${name}」型別需為 ${type}，目前是 ${property.type}。`);
+  }
+}
+
+async function testNotionConnection() {
+  const settings = await ClipNoteStore.getNotionSettings();
+  assertNotionSettings(settings);
+
+  if (settings.targetType === "page") {
+    await requestNotion(`/v1/pages/${settings.parentPageId}`, settings);
+    return {
+      message: "父頁可存取。"
+    };
+  }
+
+  const { resolvedSettings, dataSource } = await getResolvedDataSource(settings);
+  const properties = dataSource.properties || {};
+  assertPropertyType(properties, "Name", "title");
+  assertPropertyType(properties, "Tags", "multi_select");
+  assertPropertyType(properties, "Source", "url");
+  assertPropertyType(properties, "Created", "date");
+
+  return {
+    message: `${resolvedSettings.targetType === "database" ? "Database" : "Data source"} 可存取，欄位 schema 正確。`
+  };
+}
+
+async function createNotionPage(note, settings) {
+  assertNotionSettings(settings);
+  const resolvedSettings = await resolveNotionSettings(settings);
+  return createNotionPageWithResolvedSettings(note, resolvedSettings);
+}
+
+async function createNotionPageWithResolvedSettings(note, resolvedSettings) {
+  const notionPage = await requestNotion("/v1/pages", resolvedSettings, {
+    method: "POST",
+    body: JSON.stringify({
+      parent: buildNotionParent(resolvedSettings),
+      properties: buildNotionProperties(note, resolvedSettings),
+      children: ClipNoteStore.buildNotionChildren(note)
+    })
+  });
+
+  return notionPage;
+}
+
+async function syncNoteToNotion(noteId) {
+  const settings = await ClipNoteStore.getNotionSettings();
+  const notes = await ClipNoteStore.getNotes();
+  const note = notes.find((item) => item.id === noteId);
+  if (!note) {
+    throw new Error("找不到這筆筆記。");
+  }
+
+  const notionPage = await createNotionPage(note, settings);
+  return ClipNoteStore.updateNote(note.id, {
+    notionPageUrl: notionPage.url || "",
+    notionSyncedAt: new Date().toISOString()
+  });
+}
+
+async function syncAllNotesToNotion() {
+  const settings = await ClipNoteStore.getNotionSettings();
+  assertNotionSettings(settings);
+  const resolvedSettings = await resolveNotionSettings(settings);
+
+  const notes = await ClipNoteStore.getNotes();
+  const unsyncedNotes = notes.filter((note) => !note.notionSyncedAt);
+  const results = [];
+
+  for (const note of unsyncedNotes) {
+    const notionPage = await createNotionPageWithResolvedSettings(note, resolvedSettings);
+    const updatedNote = await ClipNoteStore.updateNote(note.id, {
+      notionPageUrl: notionPage.url || "",
+      notionSyncedAt: new Date().toISOString()
+    });
+    results.push(updatedNote);
+  }
+
+  return {
+    synced: results.length,
+    skipped: notes.length - unsyncedNotes.length
+  };
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     await createContextMenu();
@@ -65,4 +299,20 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } catch (error) {
     console.warn("ClipNote save selection failed:", error);
   }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "SYNC_NOTE_TO_NOTION") {
+    return sendMessageResponse(sendResponse, syncNoteToNotion(message.noteId));
+  }
+
+  if (message?.type === "SYNC_ALL_NOTES_TO_NOTION") {
+    return sendMessageResponse(sendResponse, syncAllNotesToNotion());
+  }
+
+  if (message?.type === "TEST_NOTION_CONNECTION") {
+    return sendMessageResponse(sendResponse, testNotionConnection());
+  }
+
+  return false;
 });

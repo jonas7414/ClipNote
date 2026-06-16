@@ -3,6 +3,9 @@
   const NOTES_KEY = "clipnote.notes";
   const TAGS_KEY = "clipnote.tags";
   const DRAFT_KEY = "clipnote.pendingDraft";
+  const NOTION_SETTINGS_KEY = "clipnote.notionSettings";
+  const MAX_NOTION_MARKDOWN_LENGTH = 480000;
+  const MAX_NOTION_RICH_TEXT_LENGTH = 2000;
 
   function storageGet(keys) {
     return chrome.storage.local.get(keys);
@@ -61,6 +64,24 @@
     return String(value || "").trim();
   }
 
+  function normalizeNotionPageId(value) {
+    return normalizeString(value).replace(/-/g, "");
+  }
+
+  function normalizeNotionTargetType(value) {
+    return ["database", "data_source"].includes(value) ? value : "page";
+  }
+
+  function normalizeNotionSettings(settings) {
+    return {
+      token: normalizeString(settings?.token),
+      targetType: normalizeNotionTargetType(settings?.targetType),
+      parentPageId: normalizeNotionPageId(settings?.parentPageId),
+      dataSourceId: normalizeNotionPageId(settings?.dataSourceId),
+      databaseId: normalizeNotionPageId(settings?.databaseId)
+    };
+  }
+
   function normalizeNote(note) {
     const createdAt = new Date(note?.createdAt);
     return {
@@ -69,7 +90,9 @@
       url: normalizeString(note?.url),
       title: normalizeString(note?.title) || "未命名網頁",
       createdAt: Number.isNaN(createdAt.getTime()) ? new Date().toISOString() : createdAt.toISOString(),
-      tags: uniqueTags(note?.tags).length ? uniqueTags(note?.tags) : [DEFAULT_TAG]
+      tags: uniqueTags(note?.tags).length ? uniqueTags(note?.tags) : [DEFAULT_TAG],
+      notionPageUrl: normalizeString(note?.notionPageUrl),
+      notionSyncedAt: normalizeString(note?.notionSyncedAt)
     };
   }
 
@@ -127,6 +150,17 @@
     return nextTags;
   }
 
+  async function getNotionSettings() {
+    const data = await storageGet({ [NOTION_SETTINGS_KEY]: {} });
+    return normalizeNotionSettings(data[NOTION_SETTINGS_KEY]);
+  }
+
+  async function setNotionSettings(settings) {
+    const cleanSettings = normalizeNotionSettings(settings);
+    await storageSet({ [NOTION_SETTINGS_KEY]: cleanSettings });
+    return cleanSettings;
+  }
+
   async function saveDraft(draft) {
     const cleanDraft = normalizeDraft(draft);
     if (!cleanDraft) {
@@ -175,6 +209,15 @@
     await setNotes(notes.filter((note) => note.id !== noteId));
   }
 
+  async function updateNote(noteId, changes) {
+    const notes = await getNotes();
+    const nextNotes = notes.map((note) => (
+      note.id === noteId ? normalizeNote({ ...note, ...changes }) : note
+    ));
+    await setNotes(nextNotes);
+    return nextNotes.find((note) => note.id === noteId) || null;
+  }
+
   function formatDateTime(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
@@ -219,22 +262,171 @@
     return lines.join("\n");
   }
 
+  function getNoteTags(note) {
+    return (note.tags || [DEFAULT_TAG]).filter(Boolean);
+  }
+
+  function formatTagsForTitle(note) {
+    return getNoteTags(note)
+      .slice(0, 3)
+      .map((tag) => `[${tag}]`)
+      .join(" ");
+  }
+
+  function buildNotionPageTitle(note) {
+    const tagPrefix = formatTagsForTitle(note);
+    const title = note.title || "ClipNote";
+    return tagPrefix ? `${tagPrefix} ${title}` : title;
+  }
+
+  function buildNotionTagHashtags(note) {
+    return getNoteTags(note)
+      .map((tag) => `#${String(tag).replace(/\s+/g, "_")}`)
+      .join(" ");
+  }
+
+  function buildNotionMarkdown(note) {
+    const tags = getNoteTags(note);
+    const hashtags = buildNotionTagHashtags(note);
+    const lines = [
+      `Tags: ${tags.join(", ")}`,
+      hashtags,
+      "",
+      "---",
+      "",
+      String(note.text || ""),
+      "",
+      "---",
+      "",
+      `Source: ${note.url || ""}`,
+      `Created At: ${formatDateTime(note.createdAt)}`
+    ];
+
+    return lines.join("\n").slice(0, MAX_NOTION_MARKDOWN_LENGTH);
+  }
+
+  function truncateNotionRichText(value) {
+    return String(value || "").slice(0, MAX_NOTION_RICH_TEXT_LENGTH);
+  }
+
+  function truncateNotionUrl(value) {
+    const url = normalizeString(value).slice(0, MAX_NOTION_RICH_TEXT_LENGTH);
+    return url || null;
+  }
+
+  function splitNotionRichText(value) {
+    const text = String(value || "");
+    const chunks = [];
+    for (let index = 0; index < text.length; index += MAX_NOTION_RICH_TEXT_LENGTH) {
+      chunks.push(text.slice(index, index + MAX_NOTION_RICH_TEXT_LENGTH));
+    }
+    return chunks.length ? chunks : [""];
+  }
+
+  function textRichText(value) {
+    return [
+      {
+        type: "text",
+        text: {
+          content: truncateNotionRichText(value)
+        }
+      }
+    ];
+  }
+
+  function buildNotionChildren(note) {
+    const tags = getNoteTags(note);
+    const children = [
+      {
+        object: "block",
+        type: "paragraph",
+        paragraph: {
+          rich_text: textRichText(`Tags: ${tags.join(", ")}`)
+        }
+      },
+      {
+        object: "block",
+        type: "paragraph",
+        paragraph: {
+          rich_text: textRichText(buildNotionTagHashtags(note))
+        }
+      }
+    ];
+
+    for (const chunk of splitNotionRichText(note.text)) {
+      children.push({
+        object: "block",
+        type: "quote",
+        quote: {
+          rich_text: textRichText(chunk)
+        }
+      });
+    }
+
+    children.push(
+      {
+        object: "block",
+        type: "paragraph",
+        paragraph: {
+          rich_text: textRichText(`Source: ${note.url || ""}`)
+        }
+      },
+      {
+        object: "block",
+        type: "paragraph",
+        paragraph: {
+          rich_text: textRichText(`Created At: ${formatDateTime(note.createdAt)}`)
+        }
+      }
+    );
+
+    return children.slice(0, 100);
+  }
+
+  function buildNotionDataSourceProperties(note) {
+    return {
+      Name: {
+        title: textRichText(note.title || "ClipNote")
+      },
+      Tags: {
+        multi_select: getNoteTags(note)
+          .slice(0, 100)
+          .map((tag) => ({ name: truncateNotionRichText(tag) }))
+      },
+      Source: {
+        url: truncateNotionUrl(note.url)
+      },
+      Created: {
+        date: {
+          start: note.createdAt
+        }
+      }
+    };
+  }
+
   globalThis.ClipNoteStore = {
     DEFAULT_TAG,
     addTags,
     buildMarkdown,
+    buildNotionChildren,
+    buildNotionDataSourceProperties,
+    buildNotionMarkdown,
+    buildNotionPageTitle,
     clearDraft,
     createNoteFromDraft,
     deleteNote,
     formatDateForFile,
     formatDateTime,
     getDraft,
+    getNotionSettings,
     getNotes,
     getTags,
     isSupportedUrl,
     normalizeTag,
     sameTag,
     saveDraft,
+    setNotionSettings,
+    updateNote,
     uniqueTags
   };
 })();

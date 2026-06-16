@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ClipNote Notion 設定</title>
+    <link rel="stylesheet" href="options.css">
+  </head>
+  <body>
+    <main class="settings-shell">
+      <header>
+        <p class="eyebrow">ClipNote</p>
+        <h1>Notion 設定</h1>
+      </header>
+
+      <form id="settings-form" class="settings-form">
+        <label for="token">
+          <span>Internal Integration Token</span>
+          <input id="token" type="password" autocomplete="off" placeholder="secret_...">
+        </label>
+
+        <label for="target-type">
+          <span>同步目標</span>
+          <select id="target-type">
+            <option value="page">父頁子頁</option>
+            <option value="database">Database 表格</option>
+            <option value="data_source">Data source 表格</option>
+          </select>
+        </label>
+
+        <label for="parent-page-id">
+          <span>Parent Page ID</span>
+          <input id="parent-page-id" type="text" autocomplete="off" placeholder="Notion 頁面 ID">
+        </label>
+
+        <label for="data-source-id">
+          <span>Data Source ID</span>
+          <input id="data-source-id" type="text" autocomplete="off" placeholder="Notion data source ID">
+        </label>
+
+        <label for="database-id">
+          <span>Database ID</span>
+          <input id="database-id" type="text" autocomplete="off" placeholder="Notion database ID">
+        </label>
+
+        <div class="actions">
+          <button id="toggle-token" class="secondary" type="button">顯示</button>
+          <button id="test-notion" class="secondary" type="button">測試連線</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+
+        <p id="message" class="message" role="status"></p>
+      </form>
+    </main>
+
+    <script src="storage.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

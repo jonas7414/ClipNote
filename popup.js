@@ -6,6 +6,8 @@ const emptyEl = document.querySelector("#empty");
 const searchEl = document.querySelector("#search");
 const summaryEl = document.querySelector("#summary-text");
 const exportButton = document.querySelector("#export");
+const notionSettingsButton = document.querySelector("#notion-settings");
+const syncNotionButton = document.querySelector("#sync-notion");
 
 let allNotes = [];
 let expandedIds = new Set();
@@ -15,8 +17,31 @@ function setExportState(isExporting) {
   exportButton.setAttribute("aria-busy", String(isExporting));
 }
 
+function setSyncState(isSyncing) {
+  syncNotionButton.disabled = isSyncing;
+  syncNotionButton.setAttribute("aria-busy", String(isSyncing));
+}
+
 function setSummary(message) {
   summaryEl.textContent = message;
+}
+
+function sendRuntimeMessage(message) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+
+      if (!response?.ok) {
+        reject(new Error(response?.error || "操作失敗。"));
+        return;
+      }
+
+      resolve(response.result);
+    });
+  });
 }
 
 function matchesQuery(note, query) {
@@ -74,6 +99,41 @@ function openSource(url) {
   });
 }
 
+function openNotionSettings() {
+  chrome.runtime.openOptionsPage(() => {
+    if (chrome.runtime.lastError) {
+      setSummary("無法開啟 Notion 設定頁。");
+    }
+  });
+}
+
+async function syncNote(noteId) {
+  setSummary("同步 Notion 中...");
+  try {
+    await sendRuntimeMessage({ type: "SYNC_NOTE_TO_NOTION", noteId });
+    allNotes = await ClipNoteStore.getNotes();
+    render();
+    setSummary("已同步 1 筆到 Notion。");
+  } catch (error) {
+    setSummary(error?.message || "Notion 同步失敗。");
+  }
+}
+
+async function syncAllNotes() {
+  setSyncState(true);
+  setSummary("同步 Notion 中...");
+  try {
+    const result = await sendRuntimeMessage({ type: "SYNC_ALL_NOTES_TO_NOTION" });
+    allNotes = await ClipNoteStore.getNotes();
+    render();
+    setSummary(`已同步 ${result.synced} 筆到 Notion，略過 ${result.skipped} 筆。`);
+  } catch (error) {
+    setSummary(error?.message || "Notion 同步失敗。");
+  } finally {
+    setSyncState(false);
+  }
+}
+
 function render() {
   const { query, total, notes } = getVisibleNotes();
   notesEl.innerHTML = "";
@@ -129,6 +189,12 @@ function render() {
 
     if (ClipNoteStore.isSupportedUrl(note.url)) {
       actions.append(createButton("來源", "note-action", () => openSource(note.url)));
+    }
+
+    if (note.notionPageUrl) {
+      actions.append(createButton("Notion", "note-action", () => openSource(note.notionPageUrl)));
+    } else {
+      actions.append(createButton("同步", "note-action", () => syncNote(note.id)));
     }
 
     actions.append(createButton("刪除", "note-action danger", async () => {
@@ -194,5 +260,7 @@ async function init() {
 
 searchEl.addEventListener("input", render);
 exportButton.addEventListener("click", exportMarkdown);
+notionSettingsButton.addEventListener("click", openNotionSettings);
+syncNotionButton.addEventListener("click", syncAllNotes);
 
 init();

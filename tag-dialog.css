@@ -60,11 +60,24 @@ h2 {
 
 .preview-block,
 .tag-block,
+.suggestion-block,
 .new-tag-block {
   background: #ffffff;
   border: 1px solid #d8dee6;
   border-radius: 8px;
   padding: 14px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.section-heading h2 {
+  margin-bottom: 0;
 }
 
 .clip-preview {
@@ -82,6 +95,17 @@ h2 {
   flex-wrap: wrap;
   gap: 8px;
   min-height: 36px;
+}
+
+.suggestion-group + .suggestion-group {
+  margin-top: 10px;
+}
+
+.suggestion-label {
+  margin: 0 0 6px;
+  color: #526170;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .tag-option {
@@ -104,6 +128,28 @@ h2 {
   color: #263342;
   background: #ffffff;
   cursor: pointer;
+}
+
+.tag-suggestion {
+  min-height: 34px;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.existing-suggestion {
+  border-color: #82bea6;
+  color: #0f4f38;
+  background: #e4f4ed;
+}
+
+.new-suggestion {
+  border-color: #92add8;
+  color: #1d4778;
+  background: #e8f0fb;
+}
+
+.tag-suggestion:hover {
+  filter: brightness(0.96);
 }
 
 .tag-option input:checked + span {
@@ -148,6 +194,11 @@ button {
   color: #1d2733;
   background: #ffffff;
   cursor: pointer;
+}
+
+.small-button {
+  padding: 6px 9px;
+  font-size: 12px;
 }
 
 button:hover {
