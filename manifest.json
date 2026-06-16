@@ -11,11 +11,30 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+C",
+        "mac": "MacCtrl+Shift+C",
+        "linux": "Alt+Shift+C"
+      },
+      "description": "開啟 ClipNote"
+    },
+    "save-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "MacCtrl+Shift+S",
+        "linux": "Alt+Shift+S"
+      },
+      "description": "儲存目前選取文字"
+    }
+  },
   "permissions": [
+    "activeTab",
     "contextMenus",
     "storage",
     "downloads",
-    "activeTab"
+    "scripting"
   ],
   "host_permissions": [
     "https://api.notion.com/*"

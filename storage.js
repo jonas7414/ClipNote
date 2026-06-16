@@ -3,9 +3,24 @@
   const NOTES_KEY = "clipnote.notes";
   const TAGS_KEY = "clipnote.tags";
   const DRAFT_KEY = "clipnote.pendingDraft";
+  const APP_SETTINGS_KEY = "clipnote.appSettings";
   const NOTION_SETTINGS_KEY = "clipnote.notionSettings";
   const MAX_NOTION_MARKDOWN_LENGTH = 480000;
   const MAX_NOTION_RICH_TEXT_LENGTH = 2000;
+  const DEFAULT_AI_SYSTEM_PROMPT = [
+    "You recommend tags for clipped notes.",
+    "Return valid JSON only with shape {\"existing\":[\"tag\"],\"new\":[\"tag\"]}.",
+    "existing must contain only provided existing tags that clearly fit.",
+    "new must contain 2 to 5 short reusable tags not already in existing.",
+    "Prefer concise Traditional Chinese tags when the clipped note is Chinese.",
+    "Avoid unrelated, generic, weak, or duplicate tags."
+  ].join(" ");
+  const DEFAULT_AI_USER_PROMPT_TEMPLATE = [
+    "Existing tags: {{existingTags}}",
+    "Page title: {{title}}",
+    "Clip text: {{text}}",
+    "Return the JSON object now."
+  ].join("\n");
 
   function storageGet(keys) {
     return chrome.storage.local.get(keys);
@@ -64,21 +79,111 @@
     return String(value || "").trim();
   }
 
+  function normalizeNotionToken(value) {
+    return normalizeString(value).replace(/\s+/g, "");
+  }
+
+  function findNotionId(value) {
+    const source = String(value || "");
+    const dashedId = source.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
+    if (dashedId) {
+      return dashedId.replace(/-/g, "");
+    }
+
+    return source.match(/[0-9a-f]{32}/i)?.[0] || "";
+  }
+
+  function extractNotionId(value) {
+    const rawValue = normalizeString(value);
+    if (!rawValue) {
+      return "";
+    }
+
+    try {
+      const url = new URL(rawValue);
+      const idFromPath = findNotionId(decodeURIComponent(url.pathname));
+      if (idFromPath) {
+        return idFromPath;
+      }
+    } catch {
+      // Plain Notion IDs and copied page titles are handled below.
+    }
+
+    const valueBeforeQuery = rawValue.split(/[?#]/)[0];
+    const idFromValue = findNotionId(valueBeforeQuery);
+    if (idFromValue) {
+      return idFromValue;
+    }
+
+    const compactValue = rawValue.replace(/-/g, "");
+    return /^[0-9a-f]{32}$/i.test(compactValue) ? compactValue : "";
+  }
+
   function normalizeNotionPageId(value) {
-    return normalizeString(value).replace(/-/g, "");
+    return extractNotionId(value);
   }
 
   function normalizeNotionTargetType(value) {
     return ["database", "data_source"].includes(value) ? value : "page";
   }
 
+  function normalizeNotionTagRoute(route) {
+    const targetType = normalizeNotionTargetType(route?.targetType);
+    return {
+      tag: normalizeTag(route?.tag),
+      targetType,
+      parentPageId: targetType === "page" ? normalizeNotionPageId(route?.parentPageId || route?.targetId) : "",
+      dataSourceId: targetType === "data_source" ? normalizeNotionPageId(route?.dataSourceId || route?.targetId) : "",
+      databaseId: targetType === "database" ? normalizeNotionPageId(route?.databaseId || route?.targetId) : ""
+    };
+  }
+
+  function isCompleteNotionTagRoute(route) {
+    if (!route?.tag) {
+      return false;
+    }
+
+    if (route.targetType === "data_source") {
+      return Boolean(route.dataSourceId);
+    }
+
+    if (route.targetType === "database") {
+      return Boolean(route.databaseId);
+    }
+
+    return Boolean(route.parentPageId);
+  }
+
+  function normalizeNotionTagRoutes(routes) {
+    const result = [];
+    for (const rawRoute of Array.isArray(routes) ? routes : []) {
+      const route = normalizeNotionTagRoute(rawRoute);
+      if (!isCompleteNotionTagRoute(route)) {
+        continue;
+      }
+      if (!result.some((existing) => sameTag(existing.tag, route.tag))) {
+        result.push(route);
+      }
+    }
+    return result;
+  }
+
   function normalizeNotionSettings(settings) {
     return {
-      token: normalizeString(settings?.token),
+      token: normalizeNotionToken(settings?.token),
       targetType: normalizeNotionTargetType(settings?.targetType),
       parentPageId: normalizeNotionPageId(settings?.parentPageId),
       dataSourceId: normalizeNotionPageId(settings?.dataSourceId),
-      databaseId: normalizeNotionPageId(settings?.databaseId)
+      databaseId: normalizeNotionPageId(settings?.databaseId),
+      tagRoutes: normalizeNotionTagRoutes(settings?.tagRoutes)
+    };
+  }
+
+  function normalizeAppSettings(settings) {
+    return {
+      aiSuggestionsEnabled: settings?.aiSuggestionsEnabled === true,
+      aiSystemPrompt: normalizeString(settings?.aiSystemPrompt),
+      aiUserPromptTemplate: normalizeString(settings?.aiUserPromptTemplate)
     };
   }
 
@@ -161,6 +266,17 @@
     return cleanSettings;
   }
 
+  async function getAppSettings() {
+    const data = await storageGet({ [APP_SETTINGS_KEY]: {} });
+    return normalizeAppSettings(data[APP_SETTINGS_KEY]);
+  }
+
+  async function setAppSettings(settings) {
+    const cleanSettings = normalizeAppSettings(settings);
+    await storageSet({ [APP_SETTINGS_KEY]: cleanSettings });
+    return cleanSettings;
+  }
+
   async function saveDraft(draft) {
     const cleanDraft = normalizeDraft(draft);
     if (!cleanDraft) {
@@ -207,6 +323,18 @@
   async function deleteNote(noteId) {
     const notes = await getNotes();
     await setNotes(notes.filter((note) => note.id !== noteId));
+  }
+
+  async function deleteNotes(noteIds) {
+    const idsToDelete = new Set(Array.isArray(noteIds) ? noteIds : []);
+    if (!idsToDelete.size) {
+      return [];
+    }
+
+    const notes = await getNotes();
+    const nextNotes = notes.filter((note) => !idsToDelete.has(note.id));
+    await setNotes(nextNotes);
+    return nextNotes;
   }
 
   async function updateNote(noteId, changes) {
@@ -380,7 +508,7 @@
       }
     );
 
-    return children.slice(0, 100);
+    return children;
   }
 
   function buildNotionDataSourceProperties(note) {
@@ -404,8 +532,18 @@
     };
   }
 
-  globalThis.ClipNoteStore = {
+  function getMatchingNotionTagRoute(note, settings) {
+    const noteTags = uniqueTags(note?.tags || []);
+    const routes = Array.isArray(settings?.tagRoutes) ? settings.tagRoutes : [];
+    return noteTags
+      .map((tag) => routes.find((route) => sameTag(route.tag, tag)))
+      .find(Boolean) || null;
+  }
+
+  const api = {
     DEFAULT_TAG,
+    DEFAULT_AI_SYSTEM_PROMPT,
+    DEFAULT_AI_USER_PROMPT_TEMPLATE,
     addTags,
     buildMarkdown,
     buildNotionChildren,
@@ -415,18 +553,33 @@
     clearDraft,
     createNoteFromDraft,
     deleteNote,
+    deleteNotes,
     formatDateForFile,
     formatDateTime,
+    getAppSettings,
     getDraft,
     getNotionSettings,
     getNotes,
     getTags,
     isSupportedUrl,
+    extractNotionId,
+    getMatchingNotionTagRoute,
+    normalizeAppSettings,
+    normalizeNotionToken,
     normalizeTag,
+    normalizeNotionSettings,
+    normalizeNotionTagRoutes,
     sameTag,
     saveDraft,
+    setAppSettings,
     setNotionSettings,
     updateNote,
     uniqueTags
   };
+
+  globalThis.ClipNoteStore = api;
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
 })();

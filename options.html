@@ -3,21 +3,55 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ClipNote Notion 設定</title>
+    <title>ClipNote 設定</title>
     <link rel="stylesheet" href="options.css">
   </head>
   <body>
     <main class="settings-shell">
       <header>
         <p class="eyebrow">ClipNote</p>
-        <h1>Notion 設定</h1>
+        <h1>ClipNote 設定</h1>
       </header>
 
       <form id="settings-form" class="settings-form">
+        <section class="settings-section">
+          <h2>AI 推薦</h2>
+          <label class="toggle-row" for="ai-suggestions-enabled">
+            <input id="ai-suggestions-enabled" type="checkbox">
+            <span class="switch-control" aria-hidden="true">
+              <span class="switch-thumb"></span>
+            </span>
+            <span>啟用 Chrome Built-in AI 標籤推薦</span>
+          </label>
+          <p class="privacy-note">
+            關閉時不會啟動 Chrome AI 模型，也不會下載模型；標籤視窗不顯示推薦區塊。
+          </p>
+          <div class="section-heading">
+            <h3>AI Prompt</h3>
+            <button id="reset-ai-prompt" class="secondary" type="button">重設 Prompt</button>
+          </div>
+          <label for="ai-system-prompt">
+            <span>AI 系統 Prompt</span>
+            <textarea id="ai-system-prompt" rows="5"></textarea>
+          </label>
+          <label for="ai-user-prompt-template">
+            <span>AI 請求 Prompt 模板</span>
+            <textarea id="ai-user-prompt-template" rows="6"></textarea>
+          </label>
+          <p class="privacy-note">
+            模板可使用 {{existingTags}}、{{title}}、{{text}}。輸出仍需符合 {"existing":["tag"],"new":["tag"]}。
+          </p>
+        </section>
+
+        <section class="settings-section">
+          <h2>Notion 同步</h2>
         <label for="token">
           <span>Internal Integration Token</span>
           <input id="token" type="password" autocomplete="off" placeholder="secret_...">
         </label>
+        <p class="privacy-note">
+          Token 會儲存在本機 Chrome storage，請使用只授權目標頁面或表格的 Notion integration。
+        </p>
 
         <label for="target-type">
           <span>同步目標</span>
@@ -30,18 +64,30 @@
 
         <label for="parent-page-id">
           <span>Parent Page ID</span>
-          <input id="parent-page-id" type="text" autocomplete="off" placeholder="Notion 頁面 ID">
+          <input id="parent-page-id" type="text" autocomplete="off" placeholder="Notion 頁面網址或 ID">
         </label>
 
         <label for="data-source-id">
           <span>Data Source ID</span>
-          <input id="data-source-id" type="text" autocomplete="off" placeholder="Notion data source ID">
+          <input id="data-source-id" type="text" autocomplete="off" placeholder="Notion data source 網址或 ID">
         </label>
 
         <label for="database-id">
           <span>Database ID</span>
-          <input id="database-id" type="text" autocomplete="off" placeholder="Notion database ID">
+          <input id="database-id" type="text" autocomplete="off" placeholder="Notion database 網址或 ID">
         </label>
+        </section>
+
+        <section class="settings-section">
+          <div class="section-heading">
+            <h2>依 Tag 分流</h2>
+            <button id="add-tag-route" class="secondary" type="button">新增規則</button>
+          </div>
+          <p class="privacy-note">
+            符合規則的筆記會同步到指定目標；沒有符合 tag 時使用上方預設同步目標。
+          </p>
+          <div id="tag-routes" class="route-list"></div>
+        </section>
 
         <div class="actions">
           <button id="toggle-token" class="secondary" type="button">顯示</button>

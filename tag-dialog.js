@@ -1,5 +1,6 @@
 const previewEl = document.querySelector("#clip-preview");
 const tagListEl = document.querySelector("#tag-list");
+const suggestionBlockEl = document.querySelector(".suggestion-block");
 const existingSuggestionListEl = document.querySelector("#existing-suggestion-list");
 const newSuggestionListEl = document.querySelector("#new-suggestion-list");
 const suggestionMessageEl = document.querySelector("#suggestion-message");
@@ -13,12 +14,43 @@ const messageEl = document.querySelector("#message");
 
 let draft = null;
 let tags = [];
+let appSettings = {
+  aiSuggestionsEnabled: false
+};
 let selectedTags = new Set();
 let suggestedTags = {
   existing: [],
   new: []
 };
+let suggestionRequest = null;
+let baseSessionPromise = null;
+let baseSession = null;
 const AI_READY_TIMEOUT_MS = 30000;
+const TAG_EXCERPT_LENGTH = 900;
+const TAG_SCHEMA = {
+  type: "object",
+  properties: {
+    existing: {
+      type: "array",
+      maxItems: 5,
+      uniqueItems: true,
+      items: {
+        type: "string"
+      }
+    },
+    new: {
+      type: "array",
+      minItems: 2,
+      maxItems: 5,
+      uniqueItems: true,
+      items: {
+        type: "string"
+      }
+    }
+  },
+  required: ["existing", "new"],
+  additionalProperties: false
+};
 
 function setMessage(message) {
   messageEl.textContent = message || "";
@@ -26,6 +58,27 @@ function setMessage(message) {
 
 function setSuggestionMessage(message) {
   suggestionMessageEl.textContent = message || "";
+}
+
+function setSuggestionLoading(isLoading) {
+  suggestionMessageEl.classList.toggle("is-loading", isLoading);
+}
+
+function setSuggestionStatus(message, { loading = false } = {}) {
+  setSuggestionLoading(loading);
+  setSuggestionMessage(message);
+}
+
+function nowMs() {
+  return Math.round(performance.now());
+}
+
+function logAiTiming(label, startedAt, extra = {}) {
+  console.info("ClipNote AI timing:", {
+    step: label,
+    durationMs: nowMs() - startedAt,
+    ...extra
+  });
 }
 
 function setSavingState(isSaving) {
@@ -111,10 +164,6 @@ function getLanguageModelApi() {
   return globalThis.LanguageModel || globalThis.ai?.languageModel || null;
 }
 
-function isLanguageModelReady(availability) {
-  return ["available", "readily"].includes(availability);
-}
-
 function isLanguageModelUnavailable(availability) {
   return ["unavailable", "no"].includes(availability);
 }
@@ -162,12 +211,89 @@ async function createLanguageModelSession(languageModel, options, timeout) {
           total: event.total,
           progress
         });
-        setSuggestionMessage(progress
-          ? `準備 AI 模型 ${progress}...`
-          : "準備 AI 模型...");
       });
     }
   });
+}
+
+function getTaggingInitialPrompts() {
+  const systemPrompt = appSettings.aiSystemPrompt || ClipNoteStore.DEFAULT_AI_SYSTEM_PROMPT;
+  return [
+    {
+      role: "system",
+      content: systemPrompt
+    }
+  ];
+}
+
+function getLanguageModelOptions({ includeLanguageContract = true } = {}) {
+  return {
+    initialPrompts: getTaggingInitialPrompts(),
+    ...(includeLanguageContract
+      ? {
+        expectedOutputs: [
+          { type: "text", languages: ["en"] }
+        ]
+      }
+      : {})
+  };
+}
+
+function getLanguageModelAvailabilityOptions() {
+  return {
+    expectedOutputs: [
+      { type: "text", languages: ["en"] }
+    ]
+  };
+}
+
+async function ensureBaseSession(languageModel, timeout) {
+  if (baseSession) {
+    return baseSession;
+  }
+
+  if (!baseSessionPromise) {
+    baseSessionPromise = (async () => {
+      try {
+        const createStartedAt = nowMs();
+        const session = await createLanguageModelSession(
+          languageModel,
+          getLanguageModelOptions(),
+          timeout
+        );
+        logAiTiming("baseSessionCreate", createStartedAt);
+        return session;
+      } catch (error) {
+        if (error?.name !== "NotSupportedError") {
+          throw error;
+        }
+
+        console.info("ClipNote AI falling back to language-neutral base session:", error?.name);
+        const fallbackStartedAt = nowMs();
+        const session = await createLanguageModelSession(
+          languageModel,
+          getLanguageModelOptions({ includeLanguageContract: false }),
+          timeout
+        );
+        logAiTiming("baseSessionCreateFallback", fallbackStartedAt, { reason: error?.name });
+        return session;
+      }
+    })();
+  }
+
+  try {
+    baseSession = await baseSessionPromise;
+    return baseSession;
+  } catch (error) {
+    baseSessionPromise = null;
+    throw error;
+  }
+}
+
+function destroyBaseSession() {
+  baseSession?.destroy?.();
+  baseSession = null;
+  baseSessionPromise = null;
 }
 
 function normalizeSuggestedTagsPayload(payload) {
@@ -208,127 +334,142 @@ function parseSuggestedTags(value) {
 
 function buildTagPrompt() {
   const existingTags = tags.length ? tags.join(", ") : ClipNoteStore.DEFAULT_TAG;
-  return [
-    "Review the existing tags first and choose any that fit this clipped note.",
-    "Then suggest additional concise English tags only if useful.",
-    "Return only JSON with this shape: {\"existing\":[\"tag\"],\"new\":[\"tag\"]}.",
-    "The existing array must contain only tags from Existing tags.",
-    "The new array must not duplicate any Existing tags.",
-    `Existing tags: ${existingTags}`,
-    `Page title: ${draft?.title || ""}`,
-    `Clip text: ${String(draft?.text || "").slice(0, 3000)}`
-  ].join("\n\n");
+  const template = appSettings.aiUserPromptTemplate || ClipNoteStore.DEFAULT_AI_USER_PROMPT_TEMPLATE;
+  return template
+    .replaceAll("{{existingTags}}", existingTags)
+    .replaceAll("{{title}}", draft?.title || "")
+    .replaceAll("{{text}}", String(draft?.text || "").slice(0, TAG_EXCERPT_LENGTH));
 }
 
 async function promptForSuggestedTags(session, timeout) {
-  const responseConstraint = {
-    type: "object",
-    properties: {
-      existing: {
-        type: "array",
-        maxItems: 5,
-        items: {
-          type: "string"
-        }
-      },
-      new: {
-        type: "array",
-        maxItems: 5,
-        items: {
-          type: "string"
-        }
-      }
-    }
-  };
+  const prompt = buildTagPrompt();
+  if (typeof session.measureContextUsage === "function") {
+    session.measureContextUsage(prompt, {
+      responseConstraint: TAG_SCHEMA,
+      omitResponseConstraintInput: true
+    }).then((usage) => {
+      console.info("ClipNote AI context usage:", usage);
+    }).catch(() => {});
+  }
 
   try {
-    return await session.prompt(buildTagPrompt(), {
+    return await session.prompt(prompt, {
       signal: timeout.signal,
-      responseConstraint
+      responseConstraint: TAG_SCHEMA,
+      omitResponseConstraintInput: true
     });
   } catch (error) {
     if (error?.name !== "NotSupportedError") {
       throw error;
     }
 
-    return session.prompt(buildTagPrompt(), {
+    return session.prompt(prompt, {
       signal: timeout.signal
     });
   }
 }
 
-async function generateSuggestedTags() {
+async function generateSuggestedTags({ force = false } = {}) {
+  if (!appSettings.aiSuggestionsEnabled) {
+    setSuggestionStatus("AI 推薦已關閉，可到設定頁開啟。");
+    return null;
+  }
+
+  if (suggestionRequest) {
+    setSuggestionStatus("分析中...", { loading: true });
+    return suggestionRequest;
+  }
+
+  suggestionRequest = runSuggestedTagsGeneration();
+  try {
+    return await suggestionRequest;
+  } finally {
+    suggestionRequest = null;
+  }
+}
+
+async function runSuggestedTagsGeneration() {
   if (!draft) {
     return;
   }
 
+  const totalStartedAt = nowMs();
+  console.info("ClipNote AI timing:", {
+    step: "start",
+    existingTagCount: tags.length,
+    clipLength: String(draft.text || "").length,
+    promptPreviewLength: buildTagPrompt().length
+  });
+
   const languageModel = getLanguageModelApi();
   if (!languageModel?.availability || !languageModel?.create) {
     suggestTagsButton.disabled = true;
-    setSuggestionMessage("此 Chrome 版本不支援內建 AI。");
+    setSuggestionStatus("此 Chrome 版本不支援內建 AI。");
     renderSuggestions();
     return;
   }
 
   suggestTagsButton.disabled = true;
-  setSuggestionMessage("檢查 AI 模型狀態...");
+  setSuggestionStatus("分析中...", { loading: true });
 
-  let session = null;
+  let taskSession = null;
   let canRetry = true;
   let timeout = createTimeoutController(AI_READY_TIMEOUT_MS);
-  const languageModelOptions = {
-    expectedOutputs: [
-      { type: "text", languages: ["en"] }
-    ]
-  };
+  const languageModelOptions = getLanguageModelOptions();
   try {
-    const availability = await languageModel.availability(languageModelOptions);
-    console.info("ClipNote AI availability:", availability);
+    const availabilityStartedAt = nowMs();
+    const availability = await languageModel.availability(getLanguageModelAvailabilityOptions());
+    logAiTiming("availability", availabilityStartedAt, { availability });
     if (isLanguageModelUnavailable(availability)) {
       canRetry = false;
-      setSuggestionMessage("此裝置目前無法使用內建 AI。");
+      setSuggestionStatus("此裝置目前無法使用內建 AI。");
       return;
     }
 
     if (needsUserActivatedModelSetup(availability) && !navigator.userActivation?.isActive) {
-      setSuggestionMessage(`AI 狀態：${availability}。請點擊「AI 推薦」等待 Chrome 準備輔助模型。`);
+      setSuggestionStatus("請點擊「AI 推薦」開始分析。");
       suggestTagsButton.disabled = false;
       return;
     }
 
-    setSuggestionMessage(isLanguageModelReady(availability)
-      ? "產生推薦標籤..."
-      : `等待 Chrome 準備 AI 輔助模型 (${availability})...`);
-    try {
-      session = await createLanguageModelSession(languageModel, languageModelOptions, timeout);
-    } catch (error) {
-      if (error?.name !== "AbortError" && error?.name !== "NotSupportedError") {
-        throw error;
-      }
+    setSuggestionStatus("分析中...", { loading: true });
+    const base = await ensureBaseSession(languageModel, timeout);
+    const cloneStartedAt = nowMs();
+    taskSession = typeof base.clone === "function"
+      ? await base.clone()
+      : await createLanguageModelSession(languageModel, languageModelOptions, timeout);
+    logAiTiming(typeof base.clone === "function" ? "cloneSession" : "createTaskSession", cloneStartedAt);
 
-      console.info("ClipNote AI falling back to unconstrained session:", error?.name);
-      timeout.clear();
-      timeout = createTimeoutController(AI_READY_TIMEOUT_MS);
-      setSuggestionMessage("改用相容模式等待 Chrome 準備 AI...");
-      session = await createLanguageModelSession(languageModel, {}, timeout);
-    }
+    const promptStartedAt = nowMs();
+    const response = await promptForSuggestedTags(taskSession, timeout);
+    logAiTiming("prompt", promptStartedAt, {
+      responseLength: String(response || "").length
+    });
 
-    const response = await promptForSuggestedTags(session, timeout);
-
+    const renderStartedAt = nowMs();
     suggestedTags = parseSuggestedTags(response);
-    setSuggestionMessage(suggestedTags.existing.length || suggestedTags.new.length
+    setSuggestionStatus(suggestedTags.existing.length || suggestedTags.new.length
       ? "點擊推薦標籤即可套用。"
       : "沒有產生可用推薦。");
     renderSuggestions();
+    logAiTiming("parseAndRender", renderStartedAt, {
+      existingCount: suggestedTags.existing.length,
+      newCount: suggestedTags.new.length
+    });
   } catch (error) {
-    setSuggestionMessage(error?.name === "AbortError"
+    console.warn("ClipNote AI suggestion failed:", error);
+    if (error?.name === "AbortError" || error?.name === "InvalidStateError") {
+      destroyBaseSession();
+    }
+    setSuggestionStatus(error?.name === "AbortError"
       ? "Chrome AI 輔助模型尚未就緒，請稍後再按一次 AI 推薦。"
       : error?.name === "NotSupportedError"
       ? "目前模型不支援這段內容的語言。"
       : "AI 推薦失敗，仍可手動新增標籤。");
   } finally {
+    logAiTiming("total", totalStartedAt);
     timeout.clear();
-    session?.destroy?.();
+    taskSession?.destroy?.();
     suggestTagsButton.disabled = !canRetry;
   }
 }
@@ -346,10 +487,10 @@ async function selectSuggestedTag(tag, type) {
     }
     const storedTag = tags.find((existing) => ClipNoteStore.sameTag(existing, cleanTag)) || cleanTag;
     selectedTags.add(storedTag);
-    setSuggestionMessage("已套用推薦標籤。");
+    setSuggestionStatus("已套用推薦標籤。");
     renderTags();
   } catch {
-    setSuggestionMessage("套用推薦標籤失敗。");
+    setSuggestionStatus("套用推薦標籤失敗。");
   }
 }
 
@@ -391,6 +532,7 @@ async function saveWithTags(tagValues) {
   setSavingState(true);
   try {
     await ClipNoteStore.createNoteFromDraft(draft, tagValues);
+    destroyBaseSession();
     window.close();
   } catch (error) {
     setSavingState(false);
@@ -400,8 +542,11 @@ async function saveWithTags(tagValues) {
 
 async function init() {
   try {
-    draft = await ClipNoteStore.getDraft();
-    tags = await ClipNoteStore.getTags();
+    [draft, tags, appSettings] = await Promise.all([
+      ClipNoteStore.getDraft(),
+      ClipNoteStore.getTags(),
+      ClipNoteStore.getAppSettings()
+    ]);
   } catch {
     previewEl.textContent = "讀取摘錄失敗。";
     setUnavailableState();
@@ -419,12 +564,21 @@ async function init() {
 
   previewEl.textContent = truncateText(draft.text, 100);
   renderTags();
-  renderSuggestions();
-  generateSuggestedTags();
+  suggestionBlockEl.hidden = !appSettings.aiSuggestionsEnabled;
+  suggestTagsButton.disabled = !appSettings.aiSuggestionsEnabled;
+  if (appSettings.aiSuggestionsEnabled) {
+    renderSuggestions();
+    setSuggestionStatus("分析中...", { loading: true });
+    setTimeout(() => {
+      generateSuggestedTags();
+    }, 0);
+  }
 }
 
 addTagButton.addEventListener("click", addNewTag);
-suggestTagsButton.addEventListener("click", generateSuggestedTags);
+suggestTagsButton.addEventListener("click", () => {
+  generateSuggestedTags({ force: true });
+});
 newTagInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     event.preventDefault();
@@ -445,11 +599,14 @@ cancelButton.addEventListener("click", async () => {
   try {
     setSavingState(true);
     await ClipNoteStore.clearDraft();
+    destroyBaseSession();
     window.close();
   } catch {
     setSavingState(false);
     setMessage("取消失敗，請稍後再試。");
   }
 });
+
+window.addEventListener("beforeunload", destroyBaseSession);
 
 init();
