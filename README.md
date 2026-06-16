@@ -9,6 +9,7 @@ ClipNote 是一個 Chrome 擴充功能，可把網頁上的選取文字快速存
 - 儲存時可選擇多個既有標籤，也可立即新增標籤。
 - 未選擇標籤時自動加入「未分類」。
 - 可選擇啟用 Chrome Built-in AI 推薦標籤。
+- 介面支援繁體中文與英文，可在 Options 設定切換。
 - 在 popup 中顯示最近 20 筆筆記。
 - 可搜尋摘錄內容、標題、網址與標籤。
 - 長筆記預設顯示前 200 字，並可展開全文。
@@ -30,6 +31,13 @@ ClipNote 是一個 Chrome 擴充功能，可把網頁上的選取文字快速存
 2. 按右鍵，選擇「儲存到 ClipNote」。
 3. 在標籤視窗中選擇既有標籤、新增標籤，或點擊「略過」。
 4. 點擊 Chrome 工具列上的 ClipNote 圖示，即可查看、搜尋、刪除、匯出或同步筆記。
+
+## 語言設定
+
+- ClipNote 介面支援繁體中文與英文。
+- 可在 `chrome://extensions/` 找到 ClipNote，點擊「詳細資料」，再開啟「擴充功能選項」調整介面語言。
+- 語言設定會套用到 popup、Options、標籤視窗與右鍵選單。
+- Chrome Web Store/擴充功能清單顯示語言會依 Chrome 的瀏覽器語系套用 `_locales`。
 
 ## 快捷鍵
 
@@ -142,6 +150,8 @@ https://app.notion.com/p/37d1177cde0380bbac2bf810d880c82a?v=37d1177cde0380f78a73
 - `tag-dialog.html`：儲存筆記時的標籤選擇視窗。
 - `popup.html`：筆記列表、搜尋、刪除、匯出與同步介面。
 - `options.html`：Notion token 與同步目標設定頁。
+- `i18n.js`：popup、Options、標籤視窗與背景右鍵選單的介面翻譯。
+- `_locales/`：Chrome manifest 使用的中英文語系文字。
 
 ## 資料與權限
 

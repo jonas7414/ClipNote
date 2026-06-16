@@ -3,6 +3,8 @@ const aiSuggestionsEnabledEl = document.querySelector("#ai-suggestions-enabled")
 const aiSystemPromptEl = document.querySelector("#ai-system-prompt");
 const aiUserPromptTemplateEl = document.querySelector("#ai-user-prompt-template");
 const resetAiPromptButton = document.querySelector("#reset-ai-prompt");
+const openShortcutsButton = document.querySelector("#open-shortcuts");
+const languageEl = document.querySelector("#language");
 const tokenEl = document.querySelector("#token");
 const targetTypeEl = document.querySelector("#target-type");
 const parentPageIdEl = document.querySelector("#parent-page-id");
@@ -17,6 +19,10 @@ const messageEl = document.querySelector("#message");
 let availableTags = [];
 let tagRoutes = [];
 
+function t(key, params) {
+  return ClipNoteI18n.t(key, params);
+}
+
 function setMessage(message) {
   messageEl.textContent = message || "";
 }
@@ -27,6 +33,8 @@ function setSavingState(isSaving) {
   aiSystemPromptEl.disabled = isSaving;
   aiUserPromptTemplateEl.disabled = isSaving;
   resetAiPromptButton.disabled = isSaving;
+  openShortcutsButton.disabled = isSaving;
+  languageEl.disabled = isSaving;
   toggleTokenButton.disabled = isSaving;
   testNotionButton.disabled = isSaving;
   tokenEl.disabled = isSaving;
@@ -61,9 +69,9 @@ function resetAiPromptFields() {
 
 function createTargetOptions(selectedValue) {
   const options = [
-    ["page", "父頁子頁"],
-    ["database", "Database 表格"],
-    ["data_source", "Data source 表格"]
+    ["page", t("options.targetPage")],
+    ["database", t("options.targetDatabase")],
+    ["data_source", t("options.targetDataSource")]
   ];
   return options.map(([value, label]) => {
     const option = document.createElement("option");
@@ -99,12 +107,12 @@ function renderTagRoutes() {
 
     const tagLabel = document.createElement("label");
     const tagText = document.createElement("span");
-    tagText.textContent = "Tag";
+    tagText.textContent = t("options.routeTag");
     const tagInput = document.createElement("input");
     tagInput.type = "text";
     tagInput.setAttribute("list", "clipnote-tags");
     tagInput.value = route.tag || "";
-    tagInput.placeholder = "例如：AI";
+    tagInput.placeholder = t("options.routeTagPlaceholder");
     tagInput.addEventListener("input", () => {
       tagRoutes[index].tag = tagInput.value;
     });
@@ -112,7 +120,7 @@ function renderTagRoutes() {
 
     const targetTypeLabel = document.createElement("label");
     const targetTypeText = document.createElement("span");
-    targetTypeText.textContent = "目標";
+    targetTypeText.textContent = t("options.routeTarget");
     const targetTypeSelect = document.createElement("select");
     targetTypeSelect.append(...createTargetOptions(route.targetType || "page"));
     targetTypeSelect.addEventListener("change", () => {
@@ -125,11 +133,11 @@ function renderTagRoutes() {
 
     const targetIdLabel = document.createElement("label");
     const targetIdText = document.createElement("span");
-    targetIdText.textContent = "Notion 網址或 ID";
+    targetIdText.textContent = t("options.routeTargetId");
     const targetIdInput = document.createElement("input");
     targetIdInput.type = "text";
     targetIdInput.value = getRouteTargetId(route);
-    targetIdInput.placeholder = "貼上 Notion 網址或 ID";
+    targetIdInput.placeholder = t("options.routeTargetPlaceholder");
     targetIdInput.addEventListener("input", () => {
       setRouteTargetId(tagRoutes[index], targetIdInput.value);
     });
@@ -138,7 +146,7 @@ function renderTagRoutes() {
     const removeButton = document.createElement("button");
     removeButton.type = "button";
     removeButton.className = "route-remove";
-    removeButton.textContent = "刪除";
+    removeButton.textContent = t("common.delete");
     removeButton.addEventListener("click", () => {
       tagRoutes.splice(index, 1);
       renderTagRoutes();
@@ -171,6 +179,7 @@ async function loadSettings() {
     ]);
     availableTags = storedTags;
     tagRoutes = notionSettings.tagRoutes.map((route) => ({ ...route }));
+    languageEl.value = appSettings.language;
     aiSuggestionsEnabledEl.checked = appSettings.aiSuggestionsEnabled;
     aiSystemPromptEl.value = appSettings.aiSystemPrompt || ClipNoteStore.DEFAULT_AI_SYSTEM_PROMPT;
     aiUserPromptTemplateEl.value = appSettings.aiUserPromptTemplate || ClipNoteStore.DEFAULT_AI_USER_PROMPT_TEMPLATE;
@@ -182,7 +191,7 @@ async function loadSettings() {
     updateTargetFields();
     renderTagRoutes();
   } catch {
-    setMessage("讀取設定失敗。");
+    setMessage(t("options.readFailed"));
   }
 }
 
@@ -199,12 +208,12 @@ function validateSettings({ requireNotionToken = false } = {}) {
   );
 
   if (requireNotionToken && !tokenEl.value.trim()) {
-    setMessage("請填寫 Notion integration token。");
+    setMessage(t("options.notionTokenRequired"));
     return false;
   }
 
   if (tokenEl.value.trim() && hasInvalidHeaderCharacters(tokenEl.value)) {
-    setMessage("Notion token 只能包含英數與一般符號，請移除中文、全形符號或註解。");
+    setMessage(t("options.invalidToken"));
     return false;
   }
 
@@ -213,17 +222,17 @@ function validateSettings({ requireNotionToken = false } = {}) {
   }
 
   if (targetTypeEl.value === "page" && (requireNotionToken || parentPageIdEl.value.trim()) && !isValidNotionId(parentPageIdEl.value)) {
-    setMessage("請填寫有效的 Notion parent page id。");
+    setMessage(t("options.invalidParentPage"));
     return false;
   }
 
   if (targetTypeEl.value === "data_source" && (requireNotionToken || dataSourceIdEl.value.trim()) && !isValidNotionId(dataSourceIdEl.value)) {
-    setMessage("請填寫有效的 Notion data source id。");
+    setMessage(t("options.invalidDataSource"));
     return false;
   }
 
   if (targetTypeEl.value === "database" && (requireNotionToken || databaseIdEl.value.trim()) && !isValidNotionId(databaseIdEl.value)) {
-    setMessage("請填寫有效的 Notion database id。");
+    setMessage(t("options.invalidDatabase"));
     return false;
   }
 
@@ -234,11 +243,11 @@ function validateSettings({ requireNotionToken = false } = {}) {
       continue;
     }
     if (!hasTag) {
-      setMessage("Tag 分流規則缺少 tag。");
+      setMessage(t("options.routeMissingTag"));
       return false;
     }
     if (!hasTarget || !isValidNotionId(getRouteTargetId(route))) {
-      setMessage(`Tag「${route.tag.trim()}」的 Notion 目標無效。`);
+      setMessage(t("options.routeInvalidTarget", { tag: route.tag.trim() }));
       return false;
     }
   }
@@ -276,7 +285,7 @@ function sendRuntimeMessage(message) {
         return;
       }
       if (!response?.ok) {
-        reject(new Error(response?.error || "操作失敗。"));
+        reject(new Error(response?.error || t("common.operationFailed")));
         return;
       }
       resolve(response.result);
@@ -288,11 +297,14 @@ async function saveSettingsToStore() {
   await Promise.all([
     ClipNoteStore.setAppSettings({
       aiSuggestionsEnabled: aiSuggestionsEnabledEl.checked,
+      language: languageEl.value,
       aiSystemPrompt: aiSystemPromptEl.value,
       aiUserPromptTemplate: aiUserPromptTemplateEl.value
     }),
     ClipNoteStore.setNotionSettings(getSettingsFromForm())
   ]);
+  ClipNoteI18n.setLanguage(languageEl.value);
+  await sendRuntimeMessage({ type: "UPDATE_I18N_LANGUAGE" }).catch(() => null);
 }
 
 async function saveSettings(event) {
@@ -305,9 +317,9 @@ async function saveSettings(event) {
   setSavingState(true);
   try {
     await saveSettingsToStore();
-    setMessage("已儲存 Notion 設定。");
+    setMessage(t("options.saved"));
   } catch {
-    setMessage("儲存設定失敗。");
+    setMessage(t("options.saveFailed"));
   } finally {
     setSavingState(false);
   }
@@ -319,13 +331,13 @@ async function testNotionConnection() {
   }
 
   setSavingState(true);
-  setMessage("測試 Notion 設定中...");
+  setMessage(t("options.testingNotion"));
   try {
     await saveSettingsToStore();
     const result = await sendRuntimeMessage({ type: "TEST_NOTION_CONNECTION" });
-    setMessage(result.message || "Notion 設定可用。");
+    setMessage(result.message || t("options.notionAvailable"));
   } catch (error) {
-    setMessage(error?.message || "Notion 測試失敗。");
+    setMessage(error?.message || t("options.notionTestFailed"));
   } finally {
     setSavingState(false);
   }
@@ -334,14 +346,27 @@ async function testNotionConnection() {
 function toggleTokenVisibility() {
   const isHidden = tokenEl.type === "password";
   tokenEl.type = isHidden ? "text" : "password";
-  toggleTokenButton.textContent = isHidden ? "隱藏" : "顯示";
+  toggleTokenButton.textContent = isHidden ? t("options.hide") : t("options.show");
+}
+
+function openShortcutSettings() {
+  chrome.tabs.create({ url: "chrome://extensions/shortcuts" }, () => {
+    if (chrome.runtime.lastError) {
+      setMessage(t("options.openShortcutsFailed"));
+    }
+  });
 }
 
 formEl.addEventListener("submit", saveSettings);
 targetTypeEl.addEventListener("change", updateTargetFields);
+languageEl.addEventListener("change", () => {
+  ClipNoteI18n.setLanguage(languageEl.value);
+  renderTagRoutes();
+});
+openShortcutsButton.addEventListener("click", openShortcutSettings);
 resetAiPromptButton.addEventListener("click", () => {
   resetAiPromptFields();
-  setMessage("已重設 AI prompt，按下儲存後生效。");
+  setMessage(t("options.promptReset"));
 });
 addTagRouteButton.addEventListener("click", () => {
   tagRoutes.push({
@@ -356,4 +381,9 @@ addTagRouteButton.addEventListener("click", () => {
 toggleTokenButton.addEventListener("click", toggleTokenVisibility);
 testNotionButton.addEventListener("click", testNotionConnection);
 
-loadSettings();
+async function init() {
+  await ClipNoteI18n.init();
+  await loadSettings();
+}
+
+init();

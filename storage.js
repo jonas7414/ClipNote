@@ -1,5 +1,7 @@
 (function () {
   const DEFAULT_TAG = "未分類";
+  const DEFAULT_LANGUAGE = "zh-Hant";
+  const SUPPORTED_LANGUAGES = ["en", "zh-Hant"];
   const NOTES_KEY = "clipnote.notes";
   const TAGS_KEY = "clipnote.tags";
   const DRAFT_KEY = "clipnote.pendingDraft";
@@ -182,6 +184,7 @@
   function normalizeAppSettings(settings) {
     return {
       aiSuggestionsEnabled: settings?.aiSuggestionsEnabled === true,
+      language: SUPPORTED_LANGUAGES.includes(settings?.language) ? settings.language : DEFAULT_LANGUAGE,
       aiSystemPrompt: normalizeString(settings?.aiSystemPrompt),
       aiUserPromptTemplate: normalizeString(settings?.aiUserPromptTemplate)
     };
@@ -542,6 +545,8 @@
 
   const api = {
     DEFAULT_TAG,
+    DEFAULT_LANGUAGE,
+    SUPPORTED_LANGUAGES,
     DEFAULT_AI_SYSTEM_PROMPT,
     DEFAULT_AI_USER_PROMPT_TEMPLATE,
     addTags,

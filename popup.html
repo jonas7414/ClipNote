@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ClipNote</title>
+    <title data-i18n="app.name">ClipNote</title>
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
@@ -11,16 +11,16 @@
       <header class="topbar">
         <div>
           <p class="eyebrow">ClipNote</p>
-          <h1>筆記</h1>
+          <h1 data-i18n="popup.title">筆記</h1>
         </div>
         <div class="toolbar">
-          <button id="notion-settings" class="icon-button" type="button" title="Notion 設定" aria-label="Notion 設定">
+          <button id="notion-settings" class="icon-button" type="button" title="Notion 設定" aria-label="Notion 設定" data-i18n-title="popup.notionSettings" data-i18n-aria-label="popup.notionSettings">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path>
               <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.05.05a2 2 0 0 1-2.83 2.83l-.05-.05A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .98l-.02.08a2 2 0 0 1-3.9 0l-.02-.08a1.7 1.7 0 0 0-1-.98 1.7 1.7 0 0 0-1.88.34l-.05.05a2 2 0 0 1-2.83-2.83l.05-.05A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.98-1l-.08-.02a2 2 0 0 1 0-3.9l.08-.02a1.7 1.7 0 0 0 .98-1 1.7 1.7 0 0 0-.34-1.88l-.05-.05a2 2 0 0 1 2.83-2.83l.05.05A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.98l.02-.08a2 2 0 0 1 3.9 0l.02.08a1.7 1.7 0 0 0 1 .98 1.7 1.7 0 0 0 1.88-.34l.05-.05a2 2 0 0 1 2.83 2.83l-.05.05A1.7 1.7 0 0 0 19.4 9c.4.2.74.54.98 1l.08.02a2 2 0 0 1 0 3.9l-.08.02a1.7 1.7 0 0 0-.98 1Z"></path>
             </svg>
           </button>
-          <button id="sync-notion" class="icon-button" type="button" title="同步全部到 Notion" aria-label="同步全部到 Notion">
+          <button id="sync-notion" class="icon-button" type="button" title="同步全部到 Notion" aria-label="同步全部到 Notion" data-i18n-title="popup.syncAllNotion" data-i18n-aria-label="popup.syncAllNotion">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M20 11a8.1 8.1 0 0 0-14.1-5.1L4 8"></path>
               <path d="M4 4v4h4"></path>
@@ -28,7 +28,7 @@
               <path d="M16 16h4v4"></path>
             </svg>
           </button>
-          <button id="export" class="icon-button" type="button" title="匯出 Markdown" aria-label="匯出 Markdown">
+          <button id="export" class="icon-button" type="button" title="匯出 Markdown" aria-label="匯出 Markdown" data-i18n-title="popup.exportMarkdown" data-i18n-aria-label="popup.exportMarkdown">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 3v12"></path>
               <path d="m7 10 5 5 5-5"></path>
@@ -39,8 +39,8 @@
       </header>
 
       <label class="search-field" for="search">
-        <span>搜尋</span>
-        <input id="search" type="search" placeholder="搜尋摘錄、標題、網址或標籤">
+        <span data-i18n="popup.searchLabel">搜尋</span>
+        <input id="search" type="search" placeholder="搜尋摘錄、標題、網址或標籤" data-i18n-placeholder="popup.searchPlaceholder">
       </label>
 
       <section class="summary">
@@ -50,17 +50,18 @@
       <section id="bulk-actions" class="bulk-actions">
         <span id="bulk-count">已選取 0 筆</span>
         <div class="bulk-buttons">
-          <button id="select-visible" class="note-action" type="button">全選目前</button>
-          <button id="clear-selection" class="note-action" type="button">清除</button>
-          <button id="delete-selected" class="note-action danger" type="button">刪除選取</button>
+          <button id="select-visible" class="note-action" type="button" data-i18n="popup.selectVisible">全選目前</button>
+          <button id="clear-selection" class="note-action" type="button" data-i18n="popup.clearSelection">清除</button>
+          <button id="delete-selected" class="note-action danger" type="button" data-i18n="popup.deleteSelected">刪除選取</button>
         </div>
       </section>
 
       <section id="notes" class="notes"></section>
-      <p id="empty" class="empty" hidden>目前沒有筆記。</p>
+      <p id="empty" class="empty" hidden data-i18n="popup.empty">目前沒有筆記。</p>
     </main>
 
     <script src="storage.js"></script>
+    <script src="i18n.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

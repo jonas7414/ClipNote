@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ClipNote",
-  "description": "在任何網頁選取文字，一鍵存成筆記，之後可以搜尋、分類、回到原文。",
+  "name": "__MSG_extName__",
+  "description": "__MSG_extDescription__",
+  "default_locale": "zh_TW",
   "version": "0.1.0",
   "action": {
     "default_title": "ClipNote",
@@ -18,7 +19,7 @@
         "mac": "MacCtrl+Shift+C",
         "linux": "Alt+Shift+C"
       },
-      "description": "開啟 ClipNote"
+      "description": "__MSG_commandOpenClipNote__"
     },
     "save-selection": {
       "suggested_key": {
@@ -26,7 +27,7 @@
         "mac": "MacCtrl+Shift+S",
         "linux": "Alt+Shift+S"
       },
-      "description": "儲存目前選取文字"
+      "description": "__MSG_commandSaveSelection__"
     }
   },
   "permissions": [

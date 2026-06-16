@@ -52,6 +52,10 @@ const TAG_SCHEMA = {
   additionalProperties: false
 };
 
+function t(key, params) {
+  return ClipNoteI18n.t(key, params);
+}
+
 function setMessage(message) {
   messageEl.textContent = message || "";
 }
@@ -106,7 +110,7 @@ function renderTags() {
   tagListEl.innerHTML = "";
 
   if (!tags.length) {
-    tagListEl.textContent = "尚無標籤";
+    tagListEl.textContent = t("tag.noTags");
     return;
   }
 
@@ -144,7 +148,7 @@ function renderSuggestions() {
 
 function renderSuggestionGroup(container, groupTags, type) {
   if (!groupTags.length) {
-    container.textContent = "尚無推薦";
+    container.textContent = t("tag.noSuggestions");
     return;
   }
 
@@ -371,12 +375,12 @@ async function promptForSuggestedTags(session, timeout) {
 
 async function generateSuggestedTags({ force = false } = {}) {
   if (!appSettings.aiSuggestionsEnabled) {
-    setSuggestionStatus("AI 推薦已關閉，可到設定頁開啟。");
+    setSuggestionStatus(t("tag.aiOff"));
     return null;
   }
 
   if (suggestionRequest) {
-    setSuggestionStatus("分析中...", { loading: true });
+    setSuggestionStatus(t("tag.analyzing"), { loading: true });
     return suggestionRequest;
   }
 
@@ -404,13 +408,13 @@ async function runSuggestedTagsGeneration() {
   const languageModel = getLanguageModelApi();
   if (!languageModel?.availability || !languageModel?.create) {
     suggestTagsButton.disabled = true;
-    setSuggestionStatus("此 Chrome 版本不支援內建 AI。");
+    setSuggestionStatus(t("tag.aiUnsupported"));
     renderSuggestions();
     return;
   }
 
   suggestTagsButton.disabled = true;
-  setSuggestionStatus("分析中...", { loading: true });
+  setSuggestionStatus(t("tag.analyzing"), { loading: true });
 
   let taskSession = null;
   let canRetry = true;
@@ -422,17 +426,17 @@ async function runSuggestedTagsGeneration() {
     logAiTiming("availability", availabilityStartedAt, { availability });
     if (isLanguageModelUnavailable(availability)) {
       canRetry = false;
-      setSuggestionStatus("此裝置目前無法使用內建 AI。");
+      setSuggestionStatus(t("tag.deviceUnsupported"));
       return;
     }
 
     if (needsUserActivatedModelSetup(availability) && !navigator.userActivation?.isActive) {
-      setSuggestionStatus("請點擊「AI 推薦」開始分析。");
+      setSuggestionStatus(t("tag.clickAiToAnalyze"));
       suggestTagsButton.disabled = false;
       return;
     }
 
-    setSuggestionStatus("分析中...", { loading: true });
+    setSuggestionStatus(t("tag.analyzing"), { loading: true });
     const base = await ensureBaseSession(languageModel, timeout);
     const cloneStartedAt = nowMs();
     taskSession = typeof base.clone === "function"
@@ -449,8 +453,8 @@ async function runSuggestedTagsGeneration() {
     const renderStartedAt = nowMs();
     suggestedTags = parseSuggestedTags(response);
     setSuggestionStatus(suggestedTags.existing.length || suggestedTags.new.length
-      ? "點擊推薦標籤即可套用。"
-      : "沒有產生可用推薦。");
+      ? t("tag.applySuggestionHint")
+      : t("tag.noUsableSuggestions"));
     renderSuggestions();
     logAiTiming("parseAndRender", renderStartedAt, {
       existingCount: suggestedTags.existing.length,
@@ -462,10 +466,10 @@ async function runSuggestedTagsGeneration() {
       destroyBaseSession();
     }
     setSuggestionStatus(error?.name === "AbortError"
-      ? "Chrome AI 輔助模型尚未就緒，請稍後再按一次 AI 推薦。"
+      ? t("tag.aiNotReady")
       : error?.name === "NotSupportedError"
-      ? "目前模型不支援這段內容的語言。"
-      : "AI 推薦失敗，仍可手動新增標籤。");
+      ? t("tag.modelLanguageUnsupported")
+      : t("tag.aiFailed"));
   } finally {
     logAiTiming("total", totalStartedAt);
     timeout.clear();
@@ -487,24 +491,24 @@ async function selectSuggestedTag(tag, type) {
     }
     const storedTag = tags.find((existing) => ClipNoteStore.sameTag(existing, cleanTag)) || cleanTag;
     selectedTags.add(storedTag);
-    setSuggestionStatus("已套用推薦標籤。");
+    setSuggestionStatus(t("tag.appliedSuggestion"));
     renderTags();
   } catch {
-    setSuggestionStatus("套用推薦標籤失敗。");
+    setSuggestionStatus(t("tag.applySuggestionFailed"));
   }
 }
 
 async function addNewTag() {
   const tag = ClipNoteStore.normalizeTag(newTagInput.value);
   if (!tag) {
-    setMessage("請輸入標籤名稱。");
+    setMessage(t("tag.enterTagName"));
     return;
   }
 
   if (tags.some((existing) => ClipNoteStore.sameTag(existing, tag))) {
     selectedTags.add(tags.find((existing) => ClipNoteStore.sameTag(existing, tag)));
     newTagInput.value = "";
-    setMessage("已選取既有標籤。");
+    setMessage(t("tag.selectedExisting"));
     renderTags();
     return;
   }
@@ -514,10 +518,10 @@ async function addNewTag() {
     tags = await ClipNoteStore.addTags([tag]);
     selectedTags.add(tag);
     newTagInput.value = "";
-    setMessage("已新增標籤。");
+    setMessage(t("tag.addedTag"));
     renderTags();
   } catch {
-    setMessage("新增標籤失敗，請稍後再試。");
+    setMessage(t("tag.addTagFailed"));
   } finally {
     addTagButton.disabled = false;
   }
@@ -525,7 +529,7 @@ async function addNewTag() {
 
 async function saveWithTags(tagValues) {
   if (!draft) {
-    setMessage("沒有可儲存的摘錄。");
+    setMessage(t("tag.noDraft"));
     return;
   }
 
@@ -536,26 +540,27 @@ async function saveWithTags(tagValues) {
     window.close();
   } catch (error) {
     setSavingState(false);
-    setMessage(error?.message || "儲存失敗，請稍後再試。");
+    setMessage(error?.message || t("tag.saveFailed"));
   }
 }
 
 async function init() {
   try {
+    await ClipNoteI18n.init();
     [draft, tags, appSettings] = await Promise.all([
       ClipNoteStore.getDraft(),
       ClipNoteStore.getTags(),
       ClipNoteStore.getAppSettings()
     ]);
   } catch {
-    previewEl.textContent = "讀取摘錄失敗。";
+    previewEl.textContent = t("tag.readFailed");
     setUnavailableState();
     renderTags();
     return;
   }
 
   if (!draft) {
-    previewEl.textContent = "目前沒有待儲存的摘錄。";
+    previewEl.textContent = t("tag.noPendingDraft");
     saveButton.disabled = true;
     skipButton.disabled = true;
     renderTags();
@@ -568,7 +573,7 @@ async function init() {
   suggestTagsButton.disabled = !appSettings.aiSuggestionsEnabled;
   if (appSettings.aiSuggestionsEnabled) {
     renderSuggestions();
-    setSuggestionStatus("分析中...", { loading: true });
+    setSuggestionStatus(t("tag.analyzing"), { loading: true });
     setTimeout(() => {
       generateSuggestedTags();
     }, 0);
@@ -603,7 +608,7 @@ cancelButton.addEventListener("click", async () => {
     window.close();
   } catch {
     setSavingState(false);
-    setMessage("取消失敗，請稍後再試。");
+    setMessage(t("tag.cancelFailed"));
   }
 });
 

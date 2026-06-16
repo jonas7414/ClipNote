@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "ClipNote"
+  },
+  "extDescription": {
+    "message": "Save selected text from any webpage as searchable, tagged notes with optional Notion sync."
+  },
+  "commandOpenClipNote": {
+    "message": "Open ClipNote"
+  },
+  "commandSaveSelection": {
+    "message": "Save selected text"
+  }
+}

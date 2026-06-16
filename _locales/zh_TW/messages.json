@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "ClipNote"
+  },
+  "extDescription": {
+    "message": "在任何網頁選取文字，一鍵存成可搜尋與分類的筆記，並可選擇同步到 Notion。"
+  },
+  "commandOpenClipNote": {
+    "message": "開啟 ClipNote"
+  },
+  "commandSaveSelection": {
+    "message": "儲存目前選取文字"
+  }
+}

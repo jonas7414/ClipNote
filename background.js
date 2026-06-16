@@ -1,4 +1,4 @@
-importScripts("storage.js");
+importScripts("storage.js", "i18n.js");
 
 const MENU_ID = "clipnote-save-selection";
 const NOTION_VERSION = "2025-09-03";
@@ -9,12 +9,20 @@ const MAX_NOTION_CHILDREN_PER_REQUEST = 100;
 const syncingNoteIds = new Set();
 let isSyncingAllNotes = false;
 
-function createContextMenu() {
+function t(key, params) {
+  return ClipNoteI18n.t(key, params);
+}
+
+async function createContextMenu() {
+  await ClipNoteI18n.init().catch((error) => {
+    console.warn("ClipNote i18n init failed:", error?.message || error);
+  });
+
   return new Promise((resolve) => {
     chrome.contextMenus.removeAll(() => {
       chrome.contextMenus.create({
         id: MENU_ID,
-        title: "儲存到 ClipNote",
+        title: t("background.contextMenuSave"),
         contexts: ["selection"]
       }, () => {
         if (chrome.runtime.lastError) {
@@ -52,7 +60,7 @@ async function saveDraftAndOpenTagDialog({ text, url, title }) {
   await ClipNoteStore.saveDraft({
     text: cleanText,
     url: url || "",
-    title: title || "未命名網頁"
+    title: title || t("background.untitledPage")
   });
   await openTagDialog();
 }
@@ -65,7 +73,7 @@ function getActiveTab() {
         return;
       }
       if (!tab?.id) {
-        reject(new Error("找不到目前分頁。"));
+        reject(new Error(t("background.noActiveTab")));
         return;
       }
       resolve(tab);
@@ -100,30 +108,30 @@ function sendMessageResponse(sendResponse, promise) {
     .then((result) => sendResponse({ ok: true, result }))
     .catch((error) => sendResponse({
       ok: false,
-      error: error?.message || "操作失敗。"
+      error: error?.message || t("background.operationFailed")
     }));
   return true;
 }
 
 function assertNotionSettings(settings) {
   if (!settings.token) {
-    throw new Error("請先到設定頁填寫 Notion token。");
+    throw new Error(t("background.notionTokenRequired"));
   }
 
   if (/[^\x20-\x7E]/.test(settings.token)) {
-    throw new Error("Notion token 含有不支援的字元，請重新貼上純 token，不要包含中文、全形符號或註解。");
+    throw new Error(t("background.invalidToken"));
   }
 
   if (settings.targetType === "data_source" && !settings.dataSourceId) {
-    throw new Error("請先到設定頁填寫 Notion data source id。");
+    throw new Error(t("background.dataSourceRequired"));
   }
 
   if (settings.targetType === "database" && !settings.databaseId) {
-    throw new Error("請先到設定頁填寫 Notion database id。");
+    throw new Error(t("background.databaseRequired"));
   }
 
   if (settings.targetType === "page" && !settings.parentPageId) {
-    throw new Error("請先到設定頁填寫 Notion parent page id。");
+    throw new Error(t("background.parentPageRequired"));
   }
 }
 
@@ -204,7 +212,10 @@ async function requestNotion(path, settings, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const code = data.code ? `${data.code}: ` : "";
-    throw new Error(`${code}${data.message || `Notion API 失敗 (${response.status})`}`);
+    throw new Error(t("background.notionApiFailed", {
+      code,
+      message: data.message || t("background.notionApiStatusFailed", { status: response.status })
+    }));
   }
   return data;
 }
@@ -226,13 +237,13 @@ async function resolveNotionSettings(settings) {
   const dataSource = database.data_sources?.[0];
   const dataSourceId = dataSource?.id || dataSource?.data_source_id;
   if (!dataSourceId) {
-    throw new Error("找不到這個 database 的 data source，請確認 integration 有權限。");
+    throw new Error(t("background.databaseDataSourceMissing"));
   }
 
   return {
     ...settings,
     resolvedDataSourceId: dataSourceId.replace(/-/g, ""),
-    resolvedDataSourceName: dataSource.name || dataSource.title?.[0]?.plain_text || "未命名 data source"
+    resolvedDataSourceName: dataSource.name || dataSource.title?.[0]?.plain_text || t("background.unnamedDataSource")
   };
 }
 
@@ -250,10 +261,10 @@ async function getResolvedDataSource(settings) {
 function assertPropertyType(properties, name, type) {
   const property = properties?.[name];
   if (!property) {
-    throw new Error(`Notion 表格缺少欄位「${name}」。`);
+    throw new Error(t("background.propertyMissing", { name }));
   }
   if (property.type !== type) {
-    throw new Error(`Notion 欄位「${name}」型別需為 ${type}，目前是 ${property.type}。`);
+    throw new Error(t("background.propertyWrongType", { name, type, actual: property.type }));
   }
 }
 
@@ -264,7 +275,7 @@ async function testNotionConnection() {
   if (settings.targetType === "page") {
     await requestNotion(`/v1/pages/${settings.parentPageId}`, settings);
     return {
-      message: "父頁可存取。"
+      message: t("background.parentPageAccessible")
     };
   }
 
@@ -276,7 +287,9 @@ async function testNotionConnection() {
   assertPropertyType(properties, "Created", "date");
 
   return {
-    message: `${resolvedSettings.targetType === "database" ? "Database" : "Data source"} 可存取，欄位 schema 正確。`
+    message: t("background.dataSourceAccessible", {
+      target: resolvedSettings.targetType === "database" ? "Database" : "Data source"
+    })
   };
 }
 
@@ -371,7 +384,7 @@ async function syncNoteToNotion(noteId) {
     const notes = await ClipNoteStore.getNotes();
     const note = notes.find((item) => item.id === noteId);
     if (!note) {
-      throw new Error("找不到這筆筆記。");
+      throw new Error(t("background.noteNotFound"));
     }
 
     if (note.notionSyncedAt) {
@@ -423,7 +436,7 @@ async function syncAllNotesToNotion() {
         failures.push({
           noteId: note.id,
           title: note.title,
-          error: "這筆筆記正在同步中。"
+          error: t("background.noteInProgress")
         });
         continue;
       }
@@ -445,7 +458,7 @@ async function syncAllNotesToNotion() {
         failures.push({
           noteId: note.id,
           title: note.title,
-          error: error?.message || "同步失敗。"
+          error: error?.message || t("background.syncFailed")
         });
       } finally {
         syncingNoteIds.delete(note.id);
@@ -473,6 +486,12 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 });
 
+chrome.runtime.onStartup?.addListener(() => {
+  createContextMenu().catch((error) => {
+    console.warn("ClipNote menu refresh failed:", error);
+  });
+});
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== MENU_ID) {
     return;
@@ -487,7 +506,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     await saveDraftAndOpenTagDialog({
       text,
       url: info.pageUrl || tab?.url || "",
-      title: tab?.title || "未命名網頁"
+      title: tab?.title || t("background.untitledPage")
     });
   } catch (error) {
     console.warn("ClipNote save selection failed:", error);
@@ -515,6 +534,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === "TEST_NOTION_CONNECTION") {
     return sendMessageResponse(sendResponse, testNotionConnection());
+  }
+
+  if (message?.type === "UPDATE_I18N_LANGUAGE") {
+    return sendMessageResponse(sendResponse, createContextMenu());
   }
 
   return false;

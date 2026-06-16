@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ClipNote 標籤</title>
+    <title data-i18n="tag.title">ClipNote 標籤</title>
     <link rel="stylesheet" href="tag-dialog.css">
   </head>
   <body>
@@ -11,53 +11,54 @@
       <header class="dialog-header">
         <div>
           <p class="eyebrow">ClipNote</p>
-          <h1>選擇標籤</h1>
+          <h1 data-i18n="tag.title">選擇標籤</h1>
         </div>
       </header>
 
       <section class="preview-block">
-        <h2>摘錄</h2>
+        <h2 data-i18n="tag.preview">摘錄</h2>
         <p id="clip-preview" class="clip-preview"></p>
       </section>
 
       <section class="tag-block">
-        <h2>既有標籤</h2>
+        <h2 data-i18n="tag.existing">既有標籤</h2>
         <div id="tag-list" class="tag-list"></div>
       </section>
 
       <section class="suggestion-block">
         <div class="section-heading">
-          <h2>推薦標籤</h2>
-          <button id="suggest-tags" class="small-button" type="button">AI 推薦</button>
+          <h2 data-i18n="tag.suggestions">推薦標籤</h2>
+          <button id="suggest-tags" class="small-button" type="button" data-i18n="tag.aiSuggest">AI 推薦</button>
         </div>
         <div class="suggestion-group">
-          <p class="suggestion-label">適合的既有標籤</p>
+          <p class="suggestion-label" data-i18n="tag.suitableExisting">適合的既有標籤</p>
           <div id="existing-suggestion-list" class="tag-list"></div>
         </div>
         <div class="suggestion-group">
-          <p class="suggestion-label">新增推薦標籤</p>
+          <p class="suggestion-label" data-i18n="tag.newSuggestions">新增推薦標籤</p>
           <div id="new-suggestion-list" class="tag-list"></div>
         </div>
         <p id="suggestion-message" class="message" role="status"></p>
       </section>
 
       <section class="new-tag-block">
-        <label for="new-tag">新增標籤</label>
+        <label for="new-tag" data-i18n="tag.newTag">新增標籤</label>
         <div class="inline-field">
-          <input id="new-tag" type="text" maxlength="32" placeholder="例如：技術、研究、工作">
-          <button id="add-tag" type="button">新增</button>
+          <input id="new-tag" type="text" maxlength="32" placeholder="例如：技術、研究、工作" data-i18n-placeholder="tag.newTagPlaceholder">
+          <button id="add-tag" type="button" data-i18n="tag.add">新增</button>
         </div>
         <p id="message" class="message" role="status"></p>
       </section>
 
       <footer class="actions">
-        <button id="cancel" class="secondary" type="button">取消</button>
-        <button id="skip" class="secondary" type="button">略過</button>
-        <button id="save" class="primary" type="button">儲存</button>
+        <button id="cancel" class="secondary" type="button" data-i18n="common.cancel">取消</button>
+        <button id="skip" class="secondary" type="button" data-i18n="common.skip">略過</button>
+        <button id="save" class="primary" type="button" data-i18n="common.save">儲存</button>
       </footer>
     </main>
 
     <script src="storage.js"></script>
+    <script src="i18n.js"></script>
     <script src="tag-dialog.js"></script>
   </body>
 </html>

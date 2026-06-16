@@ -16,14 +16,22 @@ describe("ClipNoteStore app settings", () => {
   it("normalizes AI prompt settings", () => {
     const settings = ClipNoteStore.normalizeAppSettings({
       aiSuggestionsEnabled: true,
+      language: "en",
       aiSystemPrompt: "  system prompt  ",
       aiUserPromptTemplate: "\nuser prompt\n"
     });
 
     assert.equal(settings.aiSuggestionsEnabled, true);
+    assert.equal(settings.language, "en");
     assert.equal(settings.aiSystemPrompt, "system prompt");
     assert.equal(settings.aiUserPromptTemplate, "user prompt");
     assert.match(ClipNoteStore.DEFAULT_AI_USER_PROMPT_TEMPLATE, /\{\{text\}\}/);
+  });
+
+  it("falls back to the default language for unsupported values", () => {
+    const settings = ClipNoteStore.normalizeAppSettings({ language: "fr" });
+
+    assert.equal(settings.language, ClipNoteStore.DEFAULT_LANGUAGE);
   });
 });
 

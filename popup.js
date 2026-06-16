@@ -20,6 +20,10 @@ let syncingNoteIds = new Set();
 let selectedNoteIds = new Set();
 let isSyncingAllNotes = false;
 
+function t(key, params) {
+  return ClipNoteI18n.t(key, params);
+}
+
 function setExportState(isExporting) {
   exportButton.disabled = isExporting;
   exportButton.setAttribute("aria-busy", String(isExporting));
@@ -43,7 +47,7 @@ function sendRuntimeMessage(message) {
       }
 
       if (!response?.ok) {
-        reject(new Error(response?.error || "操作失敗。"));
+        reject(new Error(response?.error || t("common.operationFailed")));
         return;
       }
 
@@ -102,20 +106,20 @@ function createButton(label, className, onClick) {
 function updateBulkActions() {
   const selectedCount = selectedNoteIds.size;
   bulkActionsEl.hidden = false;
-  bulkCountEl.textContent = `已選取 ${selectedCount} 筆`;
+  bulkCountEl.textContent = t("popup.selectedCount", { count: selectedCount });
   deleteSelectedButton.disabled = selectedCount === 0;
   clearSelectionButton.disabled = selectedCount === 0;
 }
 
 function openSource(url) {
   if (!ClipNoteStore.isSupportedUrl(url)) {
-    setSummary("這筆筆記沒有可開啟的來源網址。");
+    setSummary(t("popup.noSource"));
     return;
   }
 
   chrome.tabs.create({ url }, () => {
     if (chrome.runtime.lastError) {
-      setSummary("無法開啟來源網址。");
+      setSummary(t("popup.openSourceFailed"));
     }
   });
 }
@@ -123,7 +127,7 @@ function openSource(url) {
 function openNotionSettings() {
   chrome.runtime.openOptionsPage(() => {
     if (chrome.runtime.lastError) {
-      setSummary("無法開啟 Notion 設定頁。");
+      setSummary(t("popup.openSettingsFailed"));
     }
   });
 }
@@ -135,20 +139,20 @@ async function syncNote(noteId) {
 
   syncingNoteIds.add(noteId);
   render();
-  setSummary("同步 Notion 中...");
+  setSummary(t("popup.syncingNotion"));
   let nextSummary = "";
   try {
     const result = await sendRuntimeMessage({ type: "SYNC_NOTE_TO_NOTION", noteId });
     allNotes = await ClipNoteStore.getNotes();
     if (result?.status === "skipped") {
-      nextSummary = "這筆筆記已同步過。";
+      nextSummary = t("popup.noteAlreadySynced");
     } else if (result?.status === "in_progress") {
-      nextSummary = "這筆筆記正在同步中。";
+      nextSummary = t("popup.noteSyncing");
     } else {
-      nextSummary = "已同步 1 筆到 Notion。";
+      nextSummary = t("popup.syncedOne");
     }
   } catch (error) {
-    nextSummary = error?.message || "Notion 同步失敗。";
+    nextSummary = error?.message || t("popup.notionSyncFailed");
   } finally {
     syncingNoteIds.delete(noteId);
     render();
@@ -164,24 +168,35 @@ async function syncAllNotes() {
   isSyncingAllNotes = true;
   setSyncState(true);
   render();
-  setSummary("同步 Notion 中...");
+  setSummary(t("popup.syncingNotion"));
   let nextSummary = "";
   try {
     const result = await sendRuntimeMessage({ type: "SYNC_ALL_NOTES_TO_NOTION" });
     allNotes = await ClipNoteStore.getNotes();
     if (result.status === "in_progress") {
-      nextSummary = "Notion 批次同步正在進行中。";
+      nextSummary = t("popup.batchSyncing");
     } else if (result.failed) {
       const firstFailure = result.failures?.[0];
       const failureText = firstFailure
-        ? `第一筆失敗：${firstFailure.title || firstFailure.noteId} - ${firstFailure.error}`
-        : "有筆記同步失敗。";
-      nextSummary = `已同步 ${result.synced} 筆，失敗 ${result.failed} 筆，略過 ${result.skipped} 筆。${failureText}`;
+        ? t("popup.firstFailure", {
+          title: firstFailure.title || firstFailure.noteId,
+          error: firstFailure.error
+        })
+        : t("popup.someSyncFailed");
+      nextSummary = t("popup.batchPartial", {
+        synced: result.synced,
+        failed: result.failed,
+        skipped: result.skipped,
+        failureText
+      });
     } else {
-      nextSummary = `已同步 ${result.synced} 筆到 Notion，略過 ${result.skipped} 筆。`;
+      nextSummary = t("popup.batchSynced", {
+        synced: result.synced,
+        skipped: result.skipped
+      });
     }
   } catch (error) {
-    nextSummary = error?.message || "Notion 同步失敗。";
+    nextSummary = error?.message || t("popup.notionSyncFailed");
   } finally {
     isSyncingAllNotes = false;
     setSyncState(false);
@@ -196,24 +211,24 @@ async function deleteSelectedNotes() {
     return;
   }
 
-  if (!confirm(`確定要刪除選取的 ${selectedIds.length} 筆筆記？`)) {
+  if (!confirm(t("popup.confirmDeleteSelected", { count: selectedIds.length }))) {
     return;
   }
 
   deleteSelectedButton.disabled = true;
   clearSelectionButton.disabled = true;
   selectVisibleButton.disabled = true;
-  setSummary("刪除選取筆記中...");
+  setSummary(t("popup.deletingSelected"));
   try {
     await ClipNoteStore.deleteNotes(selectedIds);
     selectedNoteIds.clear();
     allNotes = await ClipNoteStore.getNotes();
     reconcileSelectedNotes();
     render();
-    setSummary(`已刪除 ${selectedIds.length} 筆筆記。`);
+    setSummary(t("popup.deletedSelected", { count: selectedIds.length }));
   } catch {
     render();
-    setSummary("批次刪除失敗，請稍後再試。");
+    setSummary(t("popup.batchDeleteFailed"));
   }
 }
 
@@ -237,8 +252,8 @@ function render() {
 
   emptyEl.hidden = total !== 0;
   summaryEl.textContent = query
-    ? `搜尋結果 ${total} 筆`
-    : `最近 ${Math.min(total, SEARCH_LIMIT)} 筆，共 ${total} 筆`;
+    ? t("popup.summarySearch", { total })
+    : t("popup.summaryRecent", { shown: Math.min(total, SEARCH_LIMIT), total });
   selectVisibleButton.disabled = notes.length === 0;
   updateBulkActions();
 
@@ -251,12 +266,14 @@ function render() {
 
     const selectLabel = document.createElement("label");
     selectLabel.className = "note-select";
-    selectLabel.title = "選取筆記";
+    selectLabel.title = t("popup.selectNoteTitle");
 
     const selectInput = document.createElement("input");
     selectInput.type = "checkbox";
     selectInput.checked = selectedNoteIds.has(note.id);
-    selectInput.setAttribute("aria-label", `選取 ${note.title || "未命名網頁"}`);
+    selectInput.setAttribute("aria-label", t("popup.selectNote", {
+      title: note.title || t("common.untitled")
+    }));
     selectInput.addEventListener("change", () => {
       if (selectInput.checked) {
         selectedNoteIds.add(note.id);
@@ -269,7 +286,7 @@ function render() {
 
     const title = document.createElement("h2");
     title.className = "note-title";
-    title.textContent = note.title || "未命名網頁";
+    title.textContent = note.title || t("common.untitled");
     heading.append(selectLabel, title);
 
     const text = document.createElement("p");
@@ -295,7 +312,7 @@ function render() {
 
     if ((note.text || "").length > PREVIEW_LIMIT) {
       actions.append(createButton(
-        expandedIds.has(note.id) ? "收合" : "展開",
+        expandedIds.has(note.id) ? t("common.collapse") : t("common.expand"),
         "note-action",
         () => {
           if (expandedIds.has(note.id)) {
@@ -309,7 +326,7 @@ function render() {
     }
 
     if (ClipNoteStore.isSupportedUrl(note.url)) {
-      actions.append(createButton("來源", "note-action", () => openSource(note.url)));
+      actions.append(createButton(t("common.source"), "note-action", () => openSource(note.url)));
     }
 
     if (note.notionPageUrl) {
@@ -317,7 +334,7 @@ function render() {
     } else {
       const isSyncingThisNote = syncingNoteIds.has(note.id);
       const syncButton = createButton(
-        isSyncingThisNote ? "同步中" : "同步",
+        isSyncingThisNote ? t("common.syncing") : t("common.sync"),
         "note-action",
         () => syncNote(note.id)
       );
@@ -325,8 +342,8 @@ function render() {
       actions.append(syncButton);
     }
 
-    actions.append(createButton("刪除", "note-action danger", async () => {
-      if (!confirm("確定要刪除這筆筆記？")) {
+    actions.append(createButton(t("common.delete"), "note-action danger", async () => {
+      if (!confirm(t("popup.confirmDeleteOne"))) {
         return;
       }
       try {
@@ -336,7 +353,7 @@ function render() {
         reconcileSelectedNotes();
         render();
       } catch {
-        setSummary("刪除失敗，請稍後再試。");
+        setSummary(t("popup.deleteFailed"));
       }
     }));
 
@@ -365,7 +382,7 @@ async function exportMarkdown() {
       }
       setExportState(false);
       if (chrome.runtime.lastError) {
-        setSummary("匯出失敗，請稍後再試。");
+        setSummary(t("popup.exportFailed"));
       }
     });
   } catch {
@@ -373,18 +390,19 @@ async function exportMarkdown() {
       URL.revokeObjectURL(url);
     }
     setExportState(false);
-    setSummary("匯出失敗，請稍後再試。");
+    setSummary(t("popup.exportFailed"));
   }
 }
 
 async function init() {
   try {
+    await ClipNoteI18n.init();
     allNotes = await ClipNoteStore.getNotes();
     render();
   } catch {
     notesEl.textContent = "";
     emptyEl.hidden = false;
-    setSummary("讀取筆記失敗，請稍後再試。");
+    setSummary(t("popup.readFailed"));
   }
 }
 

@@ -4,6 +4,6 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "check": "node --check background.js && node --check storage.js && node --check popup.js && node --check options.js && node --check tag-dialog.js"
+    "check": "node --check background.js && node --check storage.js && node --check i18n.js && node --check popup.js && node --check options.js && node --check tag-dialog.js"
   }
 }
