@@ -79,7 +79,7 @@ ClipNote 支援三種 Notion 同步目標：
 
 設定步驟：
 
-1. 到 Notion 建立 integration，取得 Internal Integration Token。
+1. 到 [Notion Connections](https://app.notion.com/developers/connections/) 建立 connection/integration，取得 API key，也就是 Internal Integration Token。
 2. 確認 integration 具備新增內容的權限。
 3. 在 Notion 開啟要存放筆記的頁面或表格，並將該頁面或表格分享給 integration。
 4. 若使用父頁子頁模式，可複製父頁網址或 Page ID。
@@ -89,7 +89,7 @@ ClipNote 支援三種 Notion 同步目標：
    - `Source`：網址欄位
    - `Created`：日期欄位
 6. 在 `chrome://extensions/` 找到 ClipNote，點擊「詳細資料」，再開啟「擴充功能選項」。
-7. 選擇同步目標，填入 token 與對應網址或 ID，按下「儲存」。
+7. 選擇同步目標，填入 Notion API key/token 與對應網址或 ID，按下「儲存」。
 8. 可按「測試連線」確認 token、ID、權限與欄位設定是否正確。
 9. 回到 ClipNote popup，點擊 `N` 可同步全部尚未同步的筆記；單筆筆記也可點「同步」。
 
